@@ -1,7 +1,7 @@
 // 由 npm run build:glyph 生成
 export const GLYPH_RELEASE = {
-    version: "1.5.4-rc.2",
-    bytes: 5197076,
-    sha256: "4648945cf950087386143bf9284cdcba98695da7715c8364adcc75fb213e83fc",
-    url: "https://github.com/mikoto710/esj-novel-downloader/releases/download/v1.5.4-rc.2/esj-glyph-library-1.5.4-rc.2.zip"
+    version: "1.5.4",
+    bytes: 5197071,
+    sha256: "01024fadfdfd8f272372c2ece33749548d3080875d7ad354633bf524a99d8c08",
+    url: "https://github.com/mikoto710/esj-novel-downloader/releases/download/v1.5.4/esj-glyph-library-1.5.4.zip"
 };

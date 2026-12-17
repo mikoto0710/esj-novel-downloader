@@ -1,6 +1,6 @@
 {
     "name": "esj-novel-downloader",
-    "version": "1.5.4-rc.2",
+    "version": "1.5.4",
     "type": "module",
     "scripts": {
         "typecheck": "tsc --noEmit",
