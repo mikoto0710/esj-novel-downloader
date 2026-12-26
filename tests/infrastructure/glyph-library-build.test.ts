@@ -6,16 +6,14 @@ import { join, resolve } from "node:path";
 import JSZip from "jszip";
 import { expect, it } from "vitest";
 
-it("pins the library bytes across script tags and requires a new version for changed content", async () => {
+it("keeps the first glyph URL across script releases and increments only for new content", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "esj-glyph-build-"));
     const pin = join(cwd, "src/storage/glyph-release.ts");
     const output = join(cwd, "action-output");
+    const env = { ...process.env, GIT_DIR: join(cwd, ".git"), GIT_WORK_TREE: cwd, GITHUB_OUTPUT: output };
+    const git = (...args: string[]) => execFileSync("git", args, { cwd, env, encoding: "utf8" }).trim();
     const build = (...args: string[]) =>
-        execFileSync(process.execPath, ["tools/glyph-library-build.js", ...args], {
-            cwd,
-            env: { ...process.env, GITHUB_OUTPUT: output },
-            stdio: "pipe"
-        });
+        execFileSync(process.execPath, ["tools/glyph-library-build.js", ...args], { cwd, env, stdio: "pipe" });
     const setScript = (version: string) =>
         writeFileSync(join(cwd, "package.json"), JSON.stringify({ type: "module", version }));
 
@@ -33,38 +31,67 @@ it("pins the library bytes across script tags and requires a new version for cha
         writeFileSync(worker, "self.postMessage(1)");
         const index = new JSZip().file("profiles.json", "[{}]");
         writeFileSync(join(cwd, "resources/glyph-index.zip"), await index.generateAsync({ type: "nodebuffer" }));
-        writeFileSync(pin, 'export const GLYPH_RELEASE = { version: "1.0.0", sha256: "old" };');
+        const origin = "https://github.com/mikoto710/esj-novel-downloader/releases/download";
+        const file = "esj-glyph-library-v1.zip";
+        const url = `${origin}/v2.0.0-beta.1/${file}`;
+        writeFileSync(pin, `export const GLYPH_RELEASE = { version: "1", url: "${url}" };`);
+        git("init", "--quiet");
         setScript("2.0.0-beta.1");
-        build("--version", "1.0.1");
+        build("--draft");
 
-        const path = "dist/esj-glyph-library-1.0.1.zip";
+        const path = `dist/${file}`;
         const archive = readFileSync(join(cwd, path));
         const zip = await JSZip.loadAsync(archive);
-        expect(JSON.parse(await zip.file("manifest.json")!.async("string"))).toEqual({ format: 1, version: "1.0.1" });
+        expect(JSON.parse(await zip.file("manifest.json")!.async("string"))).toEqual({ format: 1, version: "1" });
         const beta = readFileSync(pin, "utf8");
-        expect(beta).toContain("/v2.0.0-beta.1/esj-glyph-library-1.0.1.zip");
+        expect(beta).toContain(url);
         expect(beta).toContain(createHash("sha256").update(archive).digest("hex"));
 
+        // 跳过未发布的候选时，只有显式更新草稿才调整首发地址
+        setScript("2.0.0-rc.1");
+        build("--check");
+        expect(readFileSync(pin, "utf8")).toBe(beta);
+        writeFileSync(worker, "self.postMessage(2)");
+        expect(() => build("--version", "2")).toThrow();
+        writeFileSync(worker, "self.postMessage(1)");
+        build("--draft");
+        const first = readFileSync(pin, "utf8");
+        expect(first).toBe(beta.replace("v2.0.0-beta.1", "v2.0.0-rc.1"));
+        expect(readFileSync(join(cwd, path))).toEqual(archive);
+
+        // 用临时仓库内的标签模拟已经公开的字库
+        git("update-ref", "refs/tags/v2.0.0-rc.1", git("hash-object", "-w", pin));
         setScript("2.0.0");
         writeFileSync(license, "Test license\r\n");
-        expect(() => build("--check")).toThrow();
-        expect(() => build("--version", "1.0.2")).toThrow();
-        expect(readFileSync(pin, "utf8")).toBe(beta);
+        expect(() => build("--draft")).toThrow();
+        expect(() => build("--version", "2")).toThrow();
         build();
         writeFileSync(output, "");
         build("--check");
-        expect(readFileSync(output, "utf8").trim()).toBe(`archive=${path}`);
-        expect(readFileSync(pin, "utf8")).toBe(beta.replace("/v2.0.0-beta.1/", "/v2.0.0/"));
+        expect(readFileSync(output, "utf8")).toBe(`archive=${path}\nurl=${origin}/v2.0.0-rc.1/${file}\n`);
+        expect(readFileSync(pin, "utf8")).toBe(first);
         expect(readFileSync(join(cwd, path))).toEqual(archive);
 
+        writeFileSync(pin, first.replace("github.com", "example.test"));
+        expect(() => build("--check")).toThrow();
+        writeFileSync(pin, first.replace(file, "esj-glyph-library-v2.zip"));
+        expect(() => build("--check")).toThrow();
+        writeFileSync(pin, first);
         writeFileSync(worker, "self.postMessage(2)");
         expect(() => build()).toThrow();
-        expect(() => build("--version", "1.0.01")).toThrow();
-        expect(() => build("--version", "1.0.0")).toThrow();
-        expect(() => build("--version", "1.0.2", "--check")).toThrow();
+        expect(() => build("--check")).toThrow();
+        for (const version of ["", "0", "1", "02", "1.0.2", "3"]) {
+            expect(() => build("--version", version)).toThrow();
+        }
+        expect(() => build("--version", "2", "--check")).toThrow();
+        setScript("2.0.0-rc.1");
+        expect(() => build("--version", "2")).toThrow();
+        expect(readFileSync(pin, "utf8")).toBe(first);
         expect(readFileSync(join(cwd, path))).toEqual(archive);
-        build("--version", "1.0.2");
-        expect(readFileSync(pin, "utf8")).toContain("/v2.0.0/esj-glyph-library-1.0.2.zip");
+        setScript("2.0.0");
+        build("--version", "2");
+        expect(readFileSync(pin, "utf8")).toContain(`${origin}/v2.0.0/esj-glyph-library-v2.zip`);
+        build("--check");
     } finally {
         rmSync(cwd, { recursive: true, force: true });
     }

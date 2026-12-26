@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
@@ -23,16 +24,49 @@ const licenses = {
 };
 
 const { version: scriptVersion, namespace } = getMeta();
-const { values } = parseArgs({ options: { check: { type: "boolean" }, version: { type: "string" } } });
+const { values } = parseArgs({
+    options: { check: { type: "boolean" }, draft: { type: "boolean" }, version: { type: "string" } }
+});
+if (Object.keys(values).length > 1) {
+    throw new Error("--check、--draft 和 --version 不能同时使用");
+}
+
+const increment = values.version !== undefined;
 const version = values.version ?? GLYPH_RELEASE.version;
-if (values.check && values.version !== undefined) {
-    throw new Error("校验时只传 --check，不能同时指定新字库版本");
+const previousTag = GLYPH_RELEASE.url.split("/").at(-2);
+if (GLYPH_RELEASE.url !== archiveUrl(previousTag, GLYPH_RELEASE.version)) {
+    throw new Error("字库下载地址须指向本仓库脚本标签下的对应字库");
 }
-if (!/^\d+\.\d+\.\d+$/.test(version) || /\b0\d/.test(version)) {
-    throw new Error("字库版本应为 x.y.z，各段不能带多余的前导零");
+if (increment && version !== String(BigInt(GLYPH_RELEASE.version) + 1n)) {
+    throw new Error("新字库编号必须在原编号上加一");
 }
-if (version.localeCompare(GLYPH_RELEASE.version, "en", { numeric: true }) < 0) {
-    throw new Error("字库版本不能低于当前版本");
+
+// 只升级脚本时，仍从首次提供该字库的标签下载
+let url = GLYPH_RELEASE.url;
+if (values.draft || increment) {
+    const tag = `v${scriptVersion}`;
+    url = archiveUrl(tag, version);
+    const tags = execFileSync("git", ["tag", "--list", previousTag, tag], { encoding: "utf8" }).split(/\s+/);
+    if (tags.includes(tag)) {
+        throw new Error("请先将脚本版本设为尚未使用的版本");
+    }
+    if (values.draft && tags.includes(previousTag)) {
+        throw new Error("字库所属标签已存在，不能按草稿重建");
+    }
+    if (increment && !tags.includes(previousTag)) {
+        throw new Error("未找到原字库标签，请同步标签。若字库尚未发布，用 --draft 保留当前编号");
+    }
+}
+
+function archiveUrl(tag, version) {
+    if (!/^v\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)(?:\.\d+)?)?$/.test(tag)) {
+        throw new Error("字库下载地址中的脚本标签无效");
+    }
+    // 清单和已安装记录都使用字符串，v 前缀只用于显示和文件名
+    if (typeof version !== "string" || !/^[1-9]\d*$/.test(version)) {
+        throw new Error("字库编号应为不带前导零的正整数");
+    }
+    return `${namespace}/releases/download/${tag}/esj-glyph-library-v${version}.zip`;
 }
 
 const worker = await build({
@@ -69,18 +103,17 @@ async function pack(version) {
 
 // 先用原版本比较包体，防止同版覆盖或仅因脚本升级而重发新字库
 let bundle = await pack(GLYPH_RELEASE.version);
-if (version !== GLYPH_RELEASE.version) {
+if (increment) {
     if (bundle.sha256 === GLYPH_RELEASE.sha256) {
         throw new Error("字库内容未变，请沿用原字库版本");
     }
     bundle = await pack(version);
-} else if (bundle.sha256 !== GLYPH_RELEASE.sha256) {
-    throw new Error("字库摘要不符，请核对构建输入。若确需更新，用 npm run build:glyph -- --version x.y.z 指定新版本");
+} else if (!values.draft && bundle.sha256 !== GLYPH_RELEASE.sha256) {
+    throw new Error("字库摘要不符，请核对构建输入。未发布的草稿用 --draft，已发布的字库用 --version 指定下一个编号");
 }
 
 const { archive, sha256 } = bundle;
-const fileName = `esj-glyph-library-${version}.zip`;
-const url = `${namespace}/releases/download/v${scriptVersion}/${fileName}`;
+const fileName = url.split("/").at(-1);
 const source = `// 由 npm run build:glyph 生成
 export const GLYPH_RELEASE = {
     version: ${JSON.stringify(version)},
@@ -100,5 +133,5 @@ if (!values.check) {
     await writeFile(releaseModule, source);
 }
 if (process.env.GITHUB_OUTPUT) {
-    await appendFile(process.env.GITHUB_OUTPUT, `archive=dist/${fileName}\n`);
+    await appendFile(process.env.GITHUB_OUTPUT, `archive=dist/${fileName}\nurl=${url}\n`);
 }

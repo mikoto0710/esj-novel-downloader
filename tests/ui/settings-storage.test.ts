@@ -38,7 +38,7 @@ it("saves the selected default from font settings and reflects it after returnin
 
 it("reports download progress in font settings and only switches versions after saving a retry", async () => {
     setInterfaceLocalePreference("zh-TW");
-    vi.spyOn(glyphLibrary, "getInstalledGlyphLibrary").mockResolvedValue({ version: "previous", bytes: 1024 });
+    vi.spyOn(glyphLibrary, "getInstalledGlyphLibrary").mockResolvedValue({ version: "1.5.4", bytes: 1024 });
     const saved = createDeferred<void>();
     const download = vi
         .spyOn(glyphLibrary, "installGlyphLibrary")
@@ -67,15 +67,15 @@ it("reports download progress in font settings and only switches versions after 
         expect(notice.textContent).toBe("下載中 · 1.00 KiB / 3.00 KiB · 33%");
         expect(bar.position).toBeCloseTo(1 / 3);
         report({ loaded: 3072, total: 3072 });
-        expect(section.textContent).toContain("已安裝 vprevious");
+        expect(section.textContent).toContain("已安裝 v1.5.4");
         report("verifying");
         expect(notice.textContent).toBe("驗證中…");
         expect(bar.position).toBe(-1);
-        expect(section.textContent).toContain("已安裝 vprevious");
+        expect(section.textContent).toContain("已安裝 v1.5.4");
         expect(section.querySelector("button")).toBeNull();
 
         saved.resolve();
-        await vi.waitFor(() => expect(section.textContent).toContain(`已安裝 v${glyphLibrary.GLYPH_RELEASE.version}`));
+        await vi.waitFor(() => expect(section.textContent).toContain(`已安裝 v${glyphLibrary.GLYPH_RELEASE.version} `));
         expect(section.querySelector("progress")).toBeNull();
         expect(notice.textContent).toBe("");
     } finally {
@@ -86,7 +86,7 @@ it("reports download progress in font settings and only switches versions after 
 it("keeps the installed glyph library through download failure and picker cancellation until a file is imported", async () => {
     const { version, url } = glyphLibrary.GLYPH_RELEASE;
     setInterfaceLocalePreference("zh-CN");
-    vi.spyOn(glyphLibrary, "getInstalledGlyphLibrary").mockResolvedValue({ version: "previous", bytes: 1024 });
+    vi.spyOn(glyphLibrary, "getInstalledGlyphLibrary").mockResolvedValue({ version: "1.5.4", bytes: 1024 });
     const download = vi.spyOn(glyphLibrary, "installGlyphLibrary").mockRejectedValue(new Error("offline"));
     const importFile = vi.spyOn(glyphLibrary, "importGlyphLibrary").mockResolvedValue(undefined);
     const copy = vi.spyOn(files, "copyText").mockRejectedValue(new Error("clipboard unavailable"));
@@ -100,13 +100,14 @@ it("keeps the installed glyph library through download failure and picker cancel
         const picker = () => dialog.querySelector<HTMLInputElement>('input[type="file"][accept=".zip"]')!;
 
         await vi.waitFor(() => expect(button("下载字库")).toBeDefined());
+        expect(dialog.textContent).toContain(`可安装字库 v${version} `);
         button("下载字库")!.click();
         await vi.waitFor(() => expect(button("重试下载")).toBeDefined());
-        expect(dialog.textContent).toContain("vprevious");
+        expect(dialog.textContent).toContain("已安装 v1.5.4");
         const failure = Array.from(dialog.querySelectorAll('[role="status"]')).find((status) =>
             status.textContent.includes("字库下载失败")
         );
-        expect(failure?.textContent).toContain(`v${version}`);
+        expect(failure?.textContent).toContain(`v${version} `);
         button("复制字库下载地址")!.click();
         const fallback = () => dialog.querySelector<HTMLInputElement>("input[readonly]:not([hidden])");
         await vi.waitFor(() => expect(fallback()?.value).toBe(url));
@@ -117,13 +118,13 @@ it("keeps the installed glyph library through download failure and picker cancel
         button("从文件导入")!.click();
         picker().dispatchEvent(new Event("cancel"));
         expect(importFile).not.toHaveBeenCalled();
-        expect(dialog.textContent).toContain("vprevious");
+        expect(dialog.textContent).toContain("已安装 v1.5.4");
 
         button("从文件导入")!.click();
         const file = new File(["local archive"], "glyph.zip", { type: "application/zip" });
         Object.defineProperty(picker(), "files", { value: [file] });
         picker().dispatchEvent(new Event("change"));
-        await vi.waitFor(() => expect(dialog.textContent).toContain(`已安装 v${version}`));
+        await vi.waitFor(() => expect(dialog.textContent).toContain(`已安装 v${version} `));
         expect(dialog.textContent).toContain("字库已导入");
         expect(button("下载字库")).toBeUndefined();
         expect(button("从文件导入")).toBeDefined();

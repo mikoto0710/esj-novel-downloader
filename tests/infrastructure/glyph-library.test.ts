@@ -98,9 +98,9 @@ describe("glyph library installation", () => {
         expect(await library.getInstalledGlyphLibrary()).toBeNull();
     });
 
-    it("keeps the installed version when an update is corrupted and accepts a valid retry", async () => {
+    it("keeps the legacy library after a corrupt v1 download and accepts a valid retry", async () => {
         const previous = await buildRelease("1.5.4");
-        const current = await buildRelease("1.5.5");
+        const current = await buildRelease("1");
 
         const initial = await useRelease(previous);
         serveRelease(previous.archive);
@@ -136,7 +136,7 @@ describe("glyph library installation", () => {
             expect((await library.getInstalledGlyphLibrary())?.version).toBe("1.5.4");
             saved.resolve();
             await retry;
-            expect((await library.getInstalledGlyphLibrary())?.version).toBe("1.5.5");
+            expect((await library.getInstalledGlyphLibrary())?.version).toBe("1");
             expect(offline?.version).toBe("1.5.4");
             offline?.close();
         } finally {
@@ -145,7 +145,7 @@ describe("glyph library installation", () => {
     });
 
     it("rejects a download of the wrong size or manifest version", async () => {
-        const release = await buildRelease("1.5.4", "1.5.3");
+        const release = await buildRelease("1", "1.5.4");
         const library = await useRelease(release);
 
         serveRelease(release.archive.slice(1));
@@ -157,8 +157,8 @@ describe("glyph library installation", () => {
         expect(await library.getInstalledGlyphLibrary()).toBeNull();
     });
 
-    it("reuses an imported library offline when a new script tag only changes the download URL", async () => {
-        const release = await buildRelease("1.5.4");
+    it("reuses an imported v1 archive offline even if its download URL changes", async () => {
+        const release = await buildRelease("1");
         const library = await useRelease(release);
         serveRelease(release.archive);
         const fetch = vi.fn();
@@ -170,9 +170,10 @@ describe("glyph library installation", () => {
             bytes: release.metadata.bytes
         });
 
+        await library.installGlyphLibrary();
         const updated = await useRelease({
             ...release,
-            metadata: { ...release.metadata, url: "https://example.test/releases/v1.5.5/esj-glyph-library-1.5.4.zip" }
+            metadata: { ...release.metadata, url: "https://example.test/releases/v1.5.5/esj-glyph-library-v1.zip" }
         });
         const offline = await updated.openGlyphLibrary();
         expect(offline?.version).toBe(release.metadata.version);
@@ -200,7 +201,7 @@ describe("glyph library installation", () => {
 
     it("preserves a previous release when writing or cancelling a local import and accepts a valid retry", async () => {
         const previous = await buildRelease("1.5.4");
-        const current = await buildRelease("1.5.5");
+        const current = await buildRelease("1");
         const initial = await useRelease(previous);
         await initial.importGlyphLibrary(new Blob([previous.archive]));
 
@@ -308,8 +309,9 @@ describe("glyph library installation", () => {
 
     it("associates unmatched fonts with out-of-order replies and accepts legacy replies", async () => {
         const release = await buildRelease("1.5.6");
-        const library = await useRelease(release);
-        await library.importGlyphLibrary(new Blob([release.archive]));
+        const initial = await useRelease(release);
+        await initial.importGlyphLibrary(new Blob([release.archive]));
+        const library = await useRelease(await buildRelease("1"));
         const pending = Promise.withResolvers<void>();
         const replies: ((response: object) => void)[] = [];
         vi.stubGlobal(
@@ -334,6 +336,7 @@ describe("glyph library installation", () => {
         );
 
         const snapshot = (await library.openGlyphLibrary())!;
+        expect(snapshot.version).toBe("1.5.6");
         const regular = { name: "Synthetic-Regular", weight: 400 };
         const bold = { name: "Synthetic-Bold", weight: 700 };
         const first = vi.fn();
