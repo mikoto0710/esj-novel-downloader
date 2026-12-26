@@ -288,6 +288,41 @@ describe("full-book export recovery contracts", () => {
         }
     });
 
+    it("shows live byte counts in the first restore prompt and cancels before saving finishes", async () => {
+        const glyphLibrary = await import("../../src/storage/glyph-library");
+        const open = vi.spyOn(glyphLibrary, "openGlyphLibrary").mockResolvedValue(null);
+        const pending = createDeferred<void>();
+        const download = vi.spyOn(glyphLibrary, "installGlyphLibrary").mockReturnValue(pending.promise);
+        await prepareExportPopup(createMappedBook());
+        click("#esj-txt");
+        await vi.waitFor(() => expect(recoveryButton("下载实验字库")).toBeDefined());
+        recoveryButton("下载实验字库")!.click();
+        await vi.waitFor(() => expect(download).toHaveBeenCalledOnce());
+        const [signal, report] = download.mock.lastCall!;
+        const progress = document.querySelector("#esj-recovery-prompt")!;
+        const bar = progress.querySelector("progress")!;
+        expect(progress.textContent).toContain("下载中 · 0 B");
+        report!({ loaded: 1024 * 1024, total: null });
+        expect(progress.textContent).toContain("下载中 · 1.00 MiB");
+        expect(progress.textContent).not.toContain("%");
+        expect(bar.position).toBe(-1);
+        report!({ loaded: 2 * 1024 * 1024, total: 4 * 1024 * 1024 });
+        expect(progress.textContent).toContain("下载中 · 2.00 MiB / 4.00 MiB · 50%");
+        expect(bar.position).toBe(0.5);
+        report!("verifying");
+        expect(progress.textContent).toContain("校验中…");
+        expect(progress.textContent).not.toContain("下载中");
+        expect(bar.position).toBe(-1);
+
+        click("#esj-recovery-prompt [data-return]");
+        expect(signal?.aborted).toBe(true);
+        pending.resolve();
+        await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>("#esj-txt")?.disabled).toBe(false));
+        expect(document.querySelector("#esj-recovery-prompt")).toBeNull();
+        expect(open).toHaveBeenCalledOnce();
+        expect(mocks.triggerDownload).not.toHaveBeenCalled();
+    });
+
     it("resumes the original export after a local glyph import retries from the first restore prompt", async () => {
         const { normalizeChapterMappingFont } = await import("../../src/content/mapping-font");
         const { chapter } = await normalizeChapterMappingFont(createChapter(0, { content: createMappedContent() }));

@@ -4,7 +4,7 @@ import { el, registerElementCleanup } from "../dom";
 import { bindInterfaceText, t } from "../locale";
 import { formatMappingFontBytes } from "../messages/mapping-font";
 import { createCommonHeader, showDecisionDialog } from "./common";
-import { createGlyphDownloadCopy, createGlyphFileInput } from "./glyph-library-actions";
+import { createGlyphDownloadCopy, createGlyphDownloadProgress, createGlyphFileInput } from "./glyph-library-actions";
 
 interface Choice<T> {
     text: string;
@@ -101,7 +101,7 @@ export function showRecoveryProgress(operation: number | "download" | "import", 
     const label = el("div", { role: "status" });
     let title: LocaleKey = "recovery.progress";
     if (operation === "download") {
-        title = "glyphLibrary.downloading";
+        title = "recovery.library";
     } else if (operation === "import") {
         title = "glyphLibrary.importing";
     }
@@ -130,6 +130,7 @@ export function showRecoveryProgress(operation: number | "download" | "import", 
     return {
         signal: controller.signal,
         isCancelled,
+        updateDownload: operation === "download" ? createGlyphDownloadProgress(label, progress) : undefined,
         update(done: number, title: string) {
             progress.value = done;
             label.textContent = `${done} / ${total} · ${title}`;

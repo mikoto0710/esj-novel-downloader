@@ -34,14 +34,20 @@ export async function fetchPageText(url: string, options: RequestInit = {}, time
     }
 }
 
+export interface DownloadProgress {
+    loaded: number;
+    total: number | null;
+}
+
 /**
- * 通过 GM 发起支持超时和外部中断的请求
+ * 通过 GM 发起支持超时和外部中断的请求，只有响应提供可信总量时才回报总字节数
  */
 export function fetchWithTimeout(
     url: string,
     options: RequestInit = {},
     timeout = 15000,
-    cancelSignal?: AbortSignal
+    cancelSignal?: AbortSignal,
+    onProgress?: (progress: DownloadProgress) => void
 ): Promise<Response> {
     return new Promise((resolve, reject) => {
         const cancelled = () => new Error("User Aborted");
@@ -50,16 +56,39 @@ export function fetchWithTimeout(
             return;
         }
 
-        function fail(error: unknown): void {
+        let requestHandle: { abort: () => void } | undefined;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+
+        function cleanup(): void {
+            clearTimeout(timer);
             cancelSignal?.removeEventListener("abort", onAbort);
+            onProgress = undefined;
+        }
+
+        function fail(error: unknown): void {
+            cleanup();
             reject(error);
         }
 
-        let requestHandle: { abort: () => void } | undefined;
+        function report({ loaded, total, lengthComputable }: Tampermonkey.ProgressResponse<unknown>): void {
+            if (!Number.isSafeInteger(loaded) || loaded < 0) {
+                return;
+            }
+            const known = lengthComputable && Number.isSafeInteger(total) && total > 0 && loaded <= total;
+            onProgress?.({ loaded, total: known ? total : null });
+        }
 
         function onAbort(): void {
             fail(cancelled());
             requestHandle?.abort();
+        }
+
+        // 部分脚本管理器的匿名下载走 fetch，可能没有进度或超时回调
+        if (onProgress && options.credentials === "omit" && timeout > 0) {
+            timer = setTimeout(() => {
+                fail(new Error("Timeout"));
+                requestHandle?.abort();
+            }, timeout);
         }
 
         cancelSignal?.addEventListener("abort", onAbort, { once: true });
@@ -72,9 +101,10 @@ export function fetchWithTimeout(
                 timeout,
                 responseType: "blob",
                 anonymous: options.credentials === "omit",
+                ...(onProgress && { onprogress: report }),
 
                 onload: (res) => {
-                    cancelSignal?.removeEventListener("abort", onAbort);
+                    cleanup();
                     try {
                         const { status, statusText, finalUrl } = res;
                         if (status < 200 || status >= 300) {

@@ -70,7 +70,7 @@ async function obtainGlyphLibrary(owner?: Element) {
             }
             try {
                 if (choice === "download") {
-                    await installGlyphLibrary(progress.signal);
+                    await installGlyphLibrary(progress.signal, progress.updateDownload);
                 } else {
                     await importGlyphLibrary(choice, progress.signal);
                 }

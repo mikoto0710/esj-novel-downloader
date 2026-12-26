@@ -8,7 +8,7 @@ import { state } from "../../src/app/page-session";
 import { createSettingsPanel } from "../../src/ui/dialogs/settings";
 import { fullCleanup } from "../../src/ui/dom";
 import { getMappingExportMode, setInterfaceLocalePreference } from "../../src/storage/settings";
-import { createCachedData } from "../support";
+import { createCachedData, createDeferred } from "../support";
 import { getUserscriptApiMocks } from "../support/gm";
 
 it("saves the selected default from font settings and reflects it after returning", async () => {
@@ -31,6 +31,53 @@ it("saves the selected default from font settings and reflects it after returnin
         fullCleanup();
         createSettingsPanel();
         expect(document.querySelector("#esj-settings")?.textContent).toContain("还原为文字");
+    } finally {
+        fullCleanup();
+    }
+});
+
+it("reports download progress in font settings and only switches versions after saving a retry", async () => {
+    setInterfaceLocalePreference("zh-TW");
+    vi.spyOn(glyphLibrary, "getInstalledGlyphLibrary").mockResolvedValue({ version: "previous", bytes: 1024 });
+    const saved = createDeferred<void>();
+    const download = vi
+        .spyOn(glyphLibrary, "installGlyphLibrary")
+        .mockRejectedValueOnce(new Error("Timeout"))
+        .mockReturnValueOnce(saved.promise);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+        createSettingsPanel();
+        document.querySelector<HTMLButtonElement>("#esj-font-settings-button")!.click();
+        const section = document.querySelector<HTMLElement>("#esj-font-settings .esj-font-library")!;
+        const primary = () => section.querySelector<HTMLButtonElement>(".esj-primary");
+        await vi.waitFor(() => expect(primary()?.textContent).toBe("下載字庫"));
+        primary()!.click();
+        await vi.waitFor(() => expect(primary()?.textContent).toBe("重試下載"));
+        expect(section.querySelector("progress")).toBeNull();
+
+        primary()!.click();
+        const report = download.mock.lastCall![1]!;
+        const bar = section.querySelector("progress")!;
+        const notice = section.querySelector('[role="status"]')!;
+        expect(notice.textContent).toBe("下載中 · 0 B");
+        expect(bar.position).toBe(-1);
+        report({ loaded: 512, total: null });
+        expect(notice.textContent).toBe("下載中 · 512 B");
+        report({ loaded: 1024, total: 3072 });
+        expect(notice.textContent).toBe("下載中 · 1.00 KiB / 3.00 KiB · 33%");
+        expect(bar.position).toBeCloseTo(1 / 3);
+        report({ loaded: 3072, total: 3072 });
+        expect(section.textContent).toContain("已安裝 vprevious");
+        report("verifying");
+        expect(notice.textContent).toBe("驗證中…");
+        expect(bar.position).toBe(-1);
+        expect(section.textContent).toContain("已安裝 vprevious");
+        expect(section.querySelector("button")).toBeNull();
+
+        saved.resolve();
+        await vi.waitFor(() => expect(section.textContent).toContain(`已安裝 v${glyphLibrary.GLYPH_RELEASE.version}`));
+        expect(section.querySelector("progress")).toBeNull();
+        expect(notice.textContent).toBe("");
     } finally {
         fullCleanup();
     }

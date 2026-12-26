@@ -1,7 +1,36 @@
 import { copyText } from "../../browser/files";
-import { GLYPH_RELEASE } from "../../storage/glyph-library";
+import { GLYPH_RELEASE, type ReportGlyphProgress } from "../../storage/glyph-library";
 import { el } from "../dom";
 import { bindInterfaceAttribute, bindInterfaceText } from "../locale";
+import { formatMappingFontBytes } from "../messages/mapping-font";
+
+/**
+ * 设置和首次还原共用下载提示，总量未知及校验保存期间使用不定进度
+ */
+export function createGlyphDownloadProgress(label: HTMLElement, bar: HTMLProgressElement): ReportGlyphProgress {
+    bindInterfaceAttribute(bar, "aria-label", "recovery.library");
+    const format = (bytes: number) => (bytes < 1024 ? `${bytes} B` : formatMappingFontBytes(bytes, 2));
+    const update: ReportGlyphProgress = (progress) => {
+        if (progress === "verifying") {
+            bar.removeAttribute("value");
+            bindInterfaceText(label, "glyphLibrary.verifying");
+            return;
+        }
+
+        const { loaded, total } = progress;
+        let detail = format(loaded);
+        if (total === null) {
+            bar.removeAttribute("value");
+        } else {
+            bar.max = total;
+            bar.value = loaded;
+            detail += ` / ${format(total)} · ${Math.floor((loaded * 100) / total)}%`;
+        }
+        bindInterfaceText(label, "glyphLibrary.downloading", { progress: detail });
+    };
+    update({ loaded: 0, total: null });
+    return update;
+}
 
 /**
  * 只在原对话框仍打开时接收所选文件，取消选择保留原界面

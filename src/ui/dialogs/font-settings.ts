@@ -11,7 +11,7 @@ import { el, registerElementCleanup, removeElement } from "../dom";
 import { bindInterfaceText, t } from "../locale";
 import { formatMappingFontBytes } from "../messages/mapping-font";
 import { createCommonHeader } from "./common";
-import { createGlyphDownloadCopy, createGlyphFileInput } from "./glyph-library-actions";
+import { createGlyphDownloadCopy, createGlyphDownloadProgress, createGlyphFileInput } from "./glyph-library-actions";
 
 function createGlyphLibrarySection(signal: AbortSignal): HTMLElement {
     let installed: Awaited<ReturnType<typeof getInstalledGlyphLibrary>> = null;
@@ -117,8 +117,10 @@ function createGlyphLibrarySection(signal: AbortSignal): HTMLElement {
                 success = "settings.font.removed";
             } else {
                 if (operation === "download") {
-                    renderNotice("glyphLibrary.downloading", []);
-                    await installGlyphLibrary(signal);
+                    renderNotice(undefined, []);
+                    const bar = el("progress", { className: "esj-full-width" });
+                    actions.append(bar);
+                    await installGlyphLibrary(signal, createGlyphDownloadProgress(notice, bar));
                 } else {
                     renderNotice("glyphLibrary.importing", []);
                     await importGlyphLibrary(operation, signal);

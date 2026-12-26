@@ -2,10 +2,12 @@ import { unzipSync } from "fflate";
 import { createStore, del, get, set } from "idb-keyval";
 import { startGlyphWorker } from "../browser/glyph-worker";
 import type { GlyphMatcher } from "../content/model";
-import { fetchWithTimeout } from "../browser/request";
+import { fetchWithTimeout, type DownloadProgress } from "../browser/request";
 import { GLYPH_RELEASE } from "./glyph-release";
 
 export { GLYPH_RELEASE };
+
+export type ReportGlyphProgress = (progress: DownloadProgress | "verifying") => void;
 
 interface InstalledGlyphLibrary {
     version: string;
@@ -97,7 +99,7 @@ async function verifyAndStoreArchive(archive: Blob, signal?: AbortSignal): Promi
     await set(libraryKey, verified, store);
 }
 
-async function install(signal?: AbortSignal): Promise<void> {
+async function install(signal?: AbortSignal, onProgress?: ReportGlyphProgress): Promise<void> {
     await navigator.locks.request(libraryLock, signal ? { signal } : {}, async () => {
         const { url, sha256: expectedHash } = GLYPH_RELEASE;
 
@@ -110,7 +112,9 @@ async function install(signal?: AbortSignal): Promise<void> {
             }
         }
 
-        const response = await fetchWithTimeout(url, { credentials: "omit" }, downloadTimeout, signal);
+        const response = await fetchWithTimeout(url, { credentials: "omit" }, downloadTimeout, signal, onProgress);
+        signal?.throwIfAborted();
+        onProgress?.("verifying");
         await verifyAndStoreArchive(await response.blob(), signal);
     });
 }
@@ -118,9 +122,9 @@ async function install(signal?: AbortSignal): Promise<void> {
 /**
  * 下载并校验当前发行包，验证通过后以单个事务替换已安装的 ZIP
  */
-export function installGlyphLibrary(signal?: AbortSignal): Promise<void> {
-    if (signal) {
-        return install(signal);
+export function installGlyphLibrary(signal?: AbortSignal, onProgress?: ReportGlyphProgress): Promise<void> {
+    if (signal || onProgress) {
+        return install(signal, onProgress);
     }
     installing ??= install().finally(() => {
         installing = null;

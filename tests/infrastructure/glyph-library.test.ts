@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import JSZip from "jszip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useFakeClock } from "../support/async";
 import { getUserscriptApiMocks } from "../support/gm";
 import { useTemporaryIndexedDB } from "../support/resources";
 
@@ -48,6 +49,11 @@ function serveRelease(archive: ArrayBuffer, status = 200) {
             return { abort() {} };
         })
     );
+}
+
+function reportBytes(request: Tampermonkey.Request<unknown>, loaded: number, total: number, lengthComputable = true) {
+    const event = { loaded, total, lengthComputable } as Tampermonkey.ProgressResponse<unknown>;
+    request.onprogress?.call(event, event);
 }
 
 describe("glyph library installation", () => {
@@ -106,13 +112,30 @@ describe("glyph library installation", () => {
             const tampered = current.archive.slice(0);
             new Uint8Array(tampered)[0] = 0;
             serveRelease(tampered);
-            await expect(library.installGlyphLibrary()).rejects.toThrow(/checksum/);
+            const progress = vi.fn();
+            await expect(library.installGlyphLibrary(undefined, progress)).rejects.toThrow(/checksum/);
+            expect(progress).toHaveBeenCalledExactlyOnceWith("verifying");
             const offline = await library.openGlyphLibrary();
             expect(offline?.version).toBe("1.5.4");
 
             serveRelease(current.archive);
-            await library.installGlyphLibrary();
+            const writing = Promise.withResolvers<void>();
+            const saved = Promise.withResolvers<void>();
+            const { values, setValue } = getUserscriptApiMocks();
+            setValue.mockImplementationOnce(async (key: string, value: unknown) => {
+                writing.resolve();
+                await saved.promise;
+                values.set(key, value);
+            });
+            const retry = library.installGlyphLibrary(undefined, progress);
+            await writing.promise;
             expect(GM_xmlhttpRequest).toHaveBeenCalledWith(expect.objectContaining({ url: current.metadata.url }));
+            // 下载结束后迟到的进度不能覆盖校验状态，保存前仍只能读取旧版
+            reportBytes(vi.mocked(GM_xmlhttpRequest).mock.calls[0][0], 100, 100);
+            expect(progress).toHaveBeenLastCalledWith("verifying");
+            expect((await library.getInstalledGlyphLibrary())?.version).toBe("1.5.4");
+            saved.resolve();
+            await retry;
             expect((await library.getInstalledGlyphLibrary())?.version).toBe("1.5.5");
             expect(offline?.version).toBe("1.5.4");
             offline?.close();
@@ -204,34 +227,61 @@ describe("glyph library installation", () => {
         expect(GM_xmlhttpRequest).not.toHaveBeenCalled();
     });
 
-    it("can cancel an active library download and try again", async () => {
+    it.each(["cancel", "timeout", "missing timeout callback"])("can retry a slow download after %s", async (end) => {
         const release = await buildRelease("1.5.4");
         const library = await useRelease(release);
-        const started = Promise.withResolvers<void>();
+        const started = Promise.withResolvers<Tampermonkey.Request<unknown>>();
         const abort = vi.fn();
         vi.stubGlobal(
             "GM_xmlhttpRequest",
-            vi.fn(() => {
-                started.resolve();
+            vi.fn((request: Tampermonkey.Request<unknown>) => {
+                started.resolve(request);
                 return { abort };
             })
         );
 
         const controller = new AbortController();
-        const install = library.installGlyphLibrary(controller.signal);
-        await started.promise;
-        controller.abort();
-        await expect(install).rejects.toThrow();
-        expect(abort).toHaveBeenCalledOnce();
-        expect(await library.getInstalledGlyphLibrary()).toBeNull();
-
+        const progress = vi.fn();
+        const clock = useFakeClock(0, { toFake: ["setTimeout", "clearTimeout"] });
         try {
-            serveRelease(release.archive);
-            await library.installGlyphLibrary();
-            expect((await library.getInstalledGlyphLibrary())?.version).toBe("1.5.4");
+            const install = library.installGlyphLibrary(controller.signal, progress);
+            const failure = expect(install).rejects.toThrow(end === "cancel" ? "User Aborted" : "Timeout");
+            const request = await started.promise;
+            expect(request).toMatchObject({ anonymous: true, timeout: 60_000 });
+            reportBytes(request, 5, 100, false);
+            reportBytes(request, 10, 0);
+            reportBytes(request, 20, 15);
+            reportBytes(request, 25, 100);
+            reportBytes(request, -1, 100);
+            await clock.advanceBy(59_999);
+            expect(progress.mock.calls.map(([value]) => value)).toEqual([
+                { loaded: 5, total: null },
+                { loaded: 10, total: null },
+                { loaded: 20, total: null },
+                { loaded: 25, total: 100 }
+            ]);
+            expect(abort).not.toHaveBeenCalled();
+            if (end === "cancel") {
+                controller.abort();
+            } else if (end === "timeout") {
+                request.ontimeout?.();
+            } else {
+                await clock.advanceBy(1);
+            }
+            await failure;
+            expect(abort).toHaveBeenCalledTimes(end === "timeout" ? 0 : 1);
+            expect(vi.getTimerCount()).toBe(0);
+            reportBytes(request, 100, 100);
+            expect(progress).toHaveBeenCalledTimes(4);
+            expect(await library.getInstalledGlyphLibrary()).toBeNull();
         } finally {
-            await library.removeGlyphLibrary();
+            clock.restore();
         }
+
+        serveRelease(release.archive);
+        await library.installGlyphLibrary(undefined, progress);
+        expect(progress).toHaveBeenLastCalledWith("verifying");
+        expect((await library.getInstalledGlyphLibrary())?.version).toBe("1.5.4");
     });
     it("reports a browser Worker startup failure as an error instead of an unsupported font", async () => {
         const release = await buildRelease("1.5.4");
