@@ -1,5 +1,5 @@
 import { getFirstFontFamily, openChapterMapping } from "../content/mapping-font";
-import type { Chapter } from "../content/model";
+import type { Chapter, GlyphFontIdentity, GlyphMatcher } from "../content/model";
 import { isReadingElement, readChapterText } from "../content/reading-markup";
 
 export interface RecoveredChapter {
@@ -8,14 +8,13 @@ export interface RecoveredChapter {
     contentText?: string;
     doubts: { position: number; context: string }[];
     reason?: "font" | "coverage";
+    unmatchedFont?: GlyphFontIdentity;
 }
 
 export interface RecoveryBatch {
     version: string;
     entries: RecoveredChapter[];
 }
-
-type GlyphMatcher = (font: Blob, characters: string) => Promise<Record<string, string | null> | null>;
 
 // HTML 解析会丢弃或替换 NUL，可在临时文本节点中用它区分疑字与原有的 □
 const UNKNOWN = "\0";
@@ -54,9 +53,14 @@ export async function recoverChapter(chapter: Chapter, match: GlyphMatcher, inde
     const originalText = readChapterText(template.content, chapter.title);
     const nodes = collectFontRuns(section, font.family);
     const characters = new Set(nodes.flatMap((node) => Array.from(node.data).filter((char) => !/\s/u.test(char))));
-    const replacements = characters.size ? await match(font.blob, Array.from(characters).join("")) : {};
+    let unmatchedFont: GlyphFontIdentity | undefined;
+    const replacements = characters.size
+        ? await match(font.blob, Array.from(characters).join(""), (identity) => {
+              unmatchedFont = identity;
+          })
+        : {};
     if (!replacements) {
-        return { chapter, status: "unsupported", reason: "font", doubts: [] };
+        return { chapter, status: "unsupported", reason: "font", doubts: [], ...(unmatchedFont && { unmatchedFont }) };
     }
 
     let unknown = 0;

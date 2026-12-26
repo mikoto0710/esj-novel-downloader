@@ -88,7 +88,7 @@ export async function prepareTextRecovery(
                 entries.push(cached.entry);
             } else if (chapter.mappingFont) {
                 progress?.update(done, chapter.title);
-                const entry = await recoverChapter(chapter, (font, chars) => library.match(font, chars), index);
+                const entry = await recoverChapter(chapter, library.match, index);
                 if (isCancelled()) {
                     return null;
                 }

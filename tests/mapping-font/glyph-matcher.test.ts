@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { matchGlyphs, type GlyphProfile } from "../../tools/glyph-matcher.js";
 
 const punctuationOutline = "ce6448c313ef8605ba0191b9d84a7980f7ab09dbc35a905cce5dd8e8ff919e26";
@@ -41,7 +41,9 @@ describe("chapter glyph matching", () => {
         { name: "weight", overrides: { weight: 300 } },
         { name: "design units", overrides: { unitsPerEm: 2048 } }
     ])("rejects a font with the wrong $name even when the outlines match", async ({ overrides }) => {
-        await expect(matchGlyphs(chapterFont(), "8", [{ ...profile, ...overrides }])).resolves.toBeNull();
+        const onFont = vi.fn();
+        await expect(matchGlyphs(chapterFont(), "8", [{ ...profile, ...overrides }], onFont)).resolves.toBeNull();
+        expect(onFont).toHaveBeenCalledExactlyOnceWith({ name: "Synthetic-Regular", weight: 400 });
     });
 
     it("rejects a recognized face when none of its used outlines can be confirmed", async () => {

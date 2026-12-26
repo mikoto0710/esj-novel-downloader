@@ -89,11 +89,12 @@ async function matchOutline(profile, commands) {
 /**
  * 根据本章字体还原实际使用的码点，单字疑字和整章不支持均用各自层级的 null 表示
  */
-export async function matchGlyphs(fontBytes, characters, profiles) {
+export async function matchGlyphs(fontBytes, characters, profiles, onFont) {
     try {
         const font = create(fontBytes);
         const name = font["CFF "]?.nameIndex?.[0] || font.postscriptName;
         const weight = font["OS/2"]?.usWeightClass;
+        onFont?.({ name: name || null, weight: weight ?? null });
         const unitsPerEm = font.unitsPerEm;
         const profile = profiles.find(
             (reference) =>

@@ -256,6 +256,62 @@ describe("glyph library installation", () => {
         }
     });
 
+    it("associates unmatched fonts with out-of-order replies and accepts legacy replies", async () => {
+        const release = await buildRelease("1.5.6");
+        const library = await useRelease(release);
+        await library.importGlyphLibrary(new Blob([release.archive]));
+        const pending = Promise.withResolvers<void>();
+        const replies: ((response: object) => void)[] = [];
+        vi.stubGlobal(
+            "Worker",
+            class DeferredWorker {
+                onmessage?: (event: { data: unknown }) => void;
+
+                postMessage({ id, archive }: { id: number; archive?: ArrayBuffer }) {
+                    const reply = (response: object) => this.onmessage?.({ data: { id, ...response } });
+                    if (archive) {
+                        reply({ result: true });
+                        return;
+                    }
+                    replies.push(reply);
+                    if (replies.length === 4) {
+                        pending.resolve();
+                    }
+                }
+
+                terminate() {}
+            }
+        );
+
+        const snapshot = (await library.openGlyphLibrary())!;
+        const regular = { name: "Synthetic-Regular", weight: 400 };
+        const bold = { name: "Synthetic-Bold", weight: 700 };
+        const first = vi.fn();
+        const second = vi.fn();
+        const unexpected = vi.fn();
+        try {
+            const results = Promise.all([
+                snapshot.match(new Blob(), "甲", first),
+                snapshot.match(new Blob(), "乙", second),
+                snapshot.match(new Blob(), "丙", unexpected),
+                snapshot.match(new Blob(), "丁", unexpected)
+            ]);
+            await pending.promise;
+            replies[1]({ result: null, unmatchedFont: bold });
+            replies[0]({ result: null, unmatchedFont: regular });
+            // 旧版回包没有字体信息，成功回包即使携带额外字段也不能记为未匹配
+            replies[2]({ result: null });
+            replies[3]({ result: { 丁: "字" }, unmatchedFont: bold });
+            await expect(results).resolves.toEqual([null, null, null, { 丁: "字" }]);
+            expect(first).toHaveBeenCalledExactlyOnceWith(regular);
+            expect(second).toHaveBeenCalledExactlyOnceWith(bold);
+            expect(unexpected).not.toHaveBeenCalled();
+        } finally {
+            snapshot?.close();
+            await library.removeGlyphLibrary();
+        }
+    });
+
     it("reports a Worker crash to every pending match", async () => {
         const release = await buildRelease("1.5.4");
         const library = await useRelease(release);

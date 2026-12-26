@@ -11,5 +11,6 @@ export interface GlyphProfile {
 export function matchGlyphs(
     fontBytes: Uint8Array,
     characters: string,
-    profiles: readonly GlyphProfile[]
+    profiles: readonly GlyphProfile[],
+    onFont?: (font: { name: string | null; weight: number | null }) => void
 ): Promise<Record<string, string | null> | null>;

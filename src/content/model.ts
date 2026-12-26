@@ -29,6 +29,20 @@ export interface ChapterMappingFont {
 }
 
 /**
+ * 字库解码得到的字体内部标识，不能用页面分配的 CSS 字体名代替
+ */
+export interface GlyphFontIdentity {
+    name: string | null;
+    weight: number | null;
+}
+
+export type GlyphMatcher = (
+    font: Blob,
+    characters: string,
+    onUnmatched?: (font: GlyphFontIdentity) => void
+) => Promise<Record<string, string | null> | null>;
+
+/**
  * 与正文资源 ID 对应的图片数据，媒体类型须已规范化
  */
 export interface ChapterImage {

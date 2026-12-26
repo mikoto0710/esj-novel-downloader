@@ -22,6 +22,8 @@ unzip -p resources/glyph-index.zip profiles.json | python3 -m json.tool --sort-k
 
 ### 字形索引的增量
 
+字库 1.5.6 沿用开发版字库 1.5.5 的索引。Worker 在未匹配时可附带字体内部名称和字重，原有的匹配结果及采样容差 3 不变。旧版 Worker 缺少这些字段时，诊断显示未知。
+
 仅使用与 `sourceSha256` 一致的参考字面。保留 1.5.4 的全部键、候选及归一记录。未采样的控制点需要另行核对。
 
 - Microsoft JhengHei Regular 取 Big5 常用字区 A440–C67E 与 94 个可见 ASCII，在整份字体上检查同形码点。跳过已有键，只接收唯一候选或 NFC 归一到同一目标汉字的候选组，新增 2,776 个精确键，不加采样。

@@ -12,8 +12,13 @@ self.onmessage = async ({ data }) => {
             self.postMessage({ id, result: Array.isArray(profiles) && profiles.length > 0 ? true : null });
             return;
         }
-        const result = await matchGlyphs(new Uint8Array(await data.font.arrayBuffer()), data.characters, profiles);
-        self.postMessage({ id, result });
+        // 保留旧版 result 契约，只有整章未匹配时才附带字体内部名称和字重
+        const bytes = new Uint8Array(await data.font.arrayBuffer());
+        let unmatchedFont;
+        const result = await matchGlyphs(bytes, data.characters, profiles, (font) => {
+            unmatchedFont = font;
+        });
+        self.postMessage(result || !unmatchedFont ? { id, result } : { id, result, unmatchedFont });
     } catch {
         self.postMessage({ id, result: null });
     }

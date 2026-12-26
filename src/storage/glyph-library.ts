@@ -1,6 +1,7 @@
 import { unzipSync } from "fflate";
 import { createStore, del, get, set } from "idb-keyval";
-import { startGlyphWorker, type GlyphMatcher } from "../browser/glyph-worker";
+import { startGlyphWorker } from "../browser/glyph-worker";
+import type { GlyphMatcher } from "../content/model";
 import { fetchWithTimeout } from "../browser/request";
 import { GLYPH_RELEASE } from "./glyph-release";
 
@@ -176,12 +177,12 @@ export async function openGlyphLibrary(): Promise<GlyphLibrary | null> {
 
     return {
         version: installed.metadata.version,
-        async match(font, characters) {
+        async match(font, characters, onUnmatched) {
             if (signal.aborted) {
                 return null;
             }
             const match = await (worker ??= load());
-            return match ? match(font, characters) : null;
+            return match ? match(font, characters, onUnmatched) : null;
         },
         close() {
             controller.abort();

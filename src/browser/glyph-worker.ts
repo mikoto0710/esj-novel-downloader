@@ -1,8 +1,12 @@
-export type GlyphMatcher = (font: Blob, characters: string) => Promise<Record<string, string | null> | null>;
+import type { GlyphFontIdentity, GlyphMatcher } from "../content/model";
 
 type WorkerRequest = { archive: ArrayBuffer } | { font: Blob; characters: string };
 
-type WorkerResult = true | Awaited<ReturnType<GlyphMatcher>>;
+interface WorkerReply {
+    id: number;
+    result: true | Awaited<ReturnType<GlyphMatcher>>;
+    unmatchedFont?: GlyphFontIdentity;
+}
 
 const workerTimeout = 60_000;
 
@@ -17,7 +21,7 @@ export async function startGlyphWorker(
     const url = URL.createObjectURL(new Blob([new Uint8Array(source)], { type: "text/javascript" }));
     try {
         const worker = new Worker(url);
-        const pending = new Map<number, (result: WorkerResult | Error) => void>();
+        const pending = new Map<number, (result: WorkerReply | null | Error) => void>();
         let sequence = 0;
         let stopped = false;
         let failure: Error | null = null;
@@ -38,15 +42,15 @@ export async function startGlyphWorker(
 
         const abort = () => stop(null);
 
-        worker.onmessage = ({ data }: MessageEvent<{ id: number; result: WorkerResult }>) => {
-            pending.get(data.id)?.(data.result);
+        worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => {
+            pending.get(data.id)?.(data);
             pending.delete(data.id);
         };
         worker.onerror = (event) => stop(new Error("Glyph library Worker failed", { cause: event.error }));
         worker.onmessageerror = () => stop(new Error("Invalid response from glyph library Worker"));
         signal.addEventListener("abort", abort, { once: true });
 
-        const request = (message: WorkerRequest): Promise<WorkerResult> => {
+        const request = (message: WorkerRequest): Promise<WorkerReply | null> => {
             if (stopped) {
                 return failure ? Promise.reject(failure) : Promise.resolve(null);
             }
@@ -74,17 +78,20 @@ export async function startGlyphWorker(
         if (signal.aborted) {
             return null;
         }
-        if (ready !== true) {
+        if (ready?.result !== true) {
             const error = new Error("Glyph library Worker could not load the profiles");
             stop(error);
             throw error;
         }
-        return async (font, characters) => {
-            const result = await request({ font, characters });
-            if (result === true) {
+        return async (font, characters, onUnmatched) => {
+            const reply = await request({ font, characters });
+            if (reply?.result === true) {
                 throw new Error("Invalid match result from glyph library Worker");
             }
-            return result;
+            if (reply?.result === null && reply.unmatchedFont) {
+                onUnmatched?.(reply.unmatchedFont);
+            }
+            return reply?.result ?? null;
         };
     } finally {
         URL.revokeObjectURL(url);
