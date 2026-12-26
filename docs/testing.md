@@ -55,7 +55,7 @@
 
 1. 按[字库维护说明](../resources/README.md#构建发行字库)核对首发标签、编号和摘要。运行 `npm run build:glyph -- --check`、`npm run build` 和 `npm run test:stress`。仅升级脚本时，字库发行信息及 ZIP 应与上一版完全相同。
 2. 用 Chrome + Tampermonkey 验证旧库可离线使用、更新失败保留旧库、成功换库后再次导出按新库重算。按改动完成实页与导出验收。
-3. 推送与 `package.json` 对应的 `v<脚本版本>` 标签会触发[发布工作流](../.github/workflows/release.yml)。发布说明写明字库编号、下载链接和更新建议。核对脚本内的地址可下载对应字库，大小和 SHA-256 与发行信息一致。
+3. 推送与 `package.json` 对应的 `v<脚本版本>` 标签会触发[发布工作流](../.github/workflows/release.yml)。发布说明写明字库编号、下载链接和更新建议。新库首次上传 ZIP，复用和重跑仅上传脚本。核对脚本内的地址可下载对应字库，大小和 SHA-256 与发行信息一致。
 
 ## 人工交接走读
 

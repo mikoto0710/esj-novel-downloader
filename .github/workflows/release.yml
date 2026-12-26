@@ -71,12 +71,39 @@ jobs:
       - name: Run download stress tests
         run: npm run test:stress
 
+      - name: Verify the public glyph archive and select release files
+        id: assets
+        shell: bash
+        env:
+          GLYPH_URL: ${{ steps.glyph.outputs.url }}
+          GLYPH_ARCHIVE: ${{ steps.glyph.outputs.archive }}
+        run: |
+          set -euo pipefail
+          files=(dist/esj-novel-downloader.user.js)
+          remote="${RUNNER_TEMP}/esj-glyph-remote.zip"
+          status="$(curl --silent --show-error --location --proto '=https' --max-time 90 --retry 2 \
+            --output "${remote}" --write-out '%{http_code}' "${GLYPH_URL}")"
+
+          # 复用旧附件或重跑同一标签时，先核对公开文件，不能覆盖已有字库
+          if [[ "${status}" == 200 ]]; then
+            cmp "${GLYPH_ARCHIVE}" "${remote}"
+          elif [[ "${status}" == 404 && "${GLYPH_URL}" == *"/${GITHUB_REF_NAME}/${GLYPH_ARCHIVE##*/}" ]]; then
+            files+=("${GLYPH_ARCHIVE}")
+          else
+            echo "::error::Cannot verify glyph archive ${GLYPH_URL} (HTTP ${status})."
+            exit 1
+          fi
+
+          {
+            echo 'files<<EOF'
+            printf '%s\n' "${files[@]}"
+            echo 'EOF'
+          } >> "${GITHUB_OUTPUT}"
+
       - name: Create Release & Upload Asset
         uses: softprops/action-gh-release@v1
         with:
-          files: |
-            dist/esj-novel-downloader.user.js
-            ${{ steps.glyph.outputs.archive }}
+          files: ${{ steps.assets.outputs.files }}
           fail_on_unmatched_files: true
           generate_release_notes: true
           prerelease: ${{ steps.release-meta.outputs.prerelease }}

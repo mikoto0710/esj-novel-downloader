@@ -52,4 +52,4 @@ unzip -p resources/glyph-index.zip profiles.json | python3 -m json.tool --sort-k
 
 遇到意外的摘要变化，先检查索引、Worker、构建配置、依赖和许可证。修改发行信息后重新校验并提交生成的 `src/storage/glyph-release.ts`，勿提交 ZIP。测试同编号的不同草稿时，从 `dist/` 重新导入并刷新页面，避免复用上一次的还原结果。
 
-向 `main` 提交 PR、推送到 `main` 或手动运行 CI 时执行离线校验。
+向 `main` 提交 PR、推送到 `main` 或手动运行 CI 时执行离线校验。[发布工作流](../.github/workflows/release.yml)还会下载指定地址的附件，与重建包逐字节比对。内容一致时只上传脚本。仅当首发标签就是本次标签且附件返回 404 时才上传 ZIP。旧地址失效、内容不符或网络异常会中止发布。
