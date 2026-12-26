@@ -2,10 +2,10 @@
 
 ## 验证命令
 
-- 日常迭代先运行受影响的 Vitest 用例。提交前执行 `npm run build`，依次检查 TypeScript、普通测试、ESLint、Prettier 并构建 userscript。`npm run build:fast` 仅用于迭代。
-- 调整构建入口时，从空 `dist/` 分别运行 `build:fast`、`build` 和 `watch`，每次应只生成 userscript。字库改动和发布候选另跑 `npm run build:glyph -- --check`。[发行测试](../tests/infrastructure/glyph-library-build.test.ts)核对脚本换标签时 ZIP 字节不变、内容变化时须更新字库版本，以及上传路径与下载地址一致。
-- 改动调度、缓存、迁移、写入权、跨页同步或取消时，加跑 `npm run test:stress`。发布候选须执行完整构建、压力测试及适用的实页验收。
-- 在任务或 PR 中记录候选版本、实际执行的检查和未验证的场景。复用已有结果时，说明对应版本、环境及其仍能覆盖的行为。
+- 日常迭代先运行受影响的 Vitest 用例。提交代码前执行 `npm run build`，依次检查 TypeScript、普通测试、ESLint、Prettier 并构建 userscript。仅改文档时检查相关链接并运行 `npm run format:check`。
+- 改动调度、缓存、迁移、写入权、跨页同步或取消时，加跑 `npm run test:stress`。
+- 调整构建入口时，从空 `dist/` 分别运行 `build:fast`、`build` 和 `watch`，每次应只生成 userscript。普通测试包含使用合成数据的[字库构建测试](../tests/infrastructure/glyph-library-build.test.ts)，无需修改发行信息。
+- 按改动选择下列场景，在任务或 PR 中写明实际检查结果和未验证范围。复用已有结果时，说明对应版本、环境及其仍能覆盖的行为。
 
 ## 按改动选择用例
 
@@ -48,6 +48,14 @@
 | 映射字体导出     | 普通章、纯嵌入不请求字库。混选可还原和不支持的章，核对三种文件、跳过清单、嵌入字体及 EPUB 阅读器提示。更换字库后再次导出。对照实际文件核查摘要和诊断 JSON。            |
 | 字库安装与导入   | 脚本换版后同库离线可用。设置和首次还原均检查已下载量、总量未知时不显示百分比、校验和保存顺序。失败后核对地址、重试和离线导入。区分模拟回调与脚本管理器实际回报的进度。 |
 | 设置、历史与诊断 | 检查偏好保存、简繁切换及台湾用语，历史筛选、删除、再次导出，缓存刷新与清理，诊断复制、JSON 和两域隔离。核对错误提示、拖动与滚动。                                      |
+
+## 发布验收
+
+由仓库维护者安排版本和验收时间。预发布版（`alpha`、`beta`、`rc`）从 `dev` 发布，稳定版从 `main` 发布。稳定版紧急修复合入后同步回 `dev`。
+
+1. 按[字库维护说明](../resources/README.md#构建发行字库)核对首发标签、编号和摘要。运行 `npm run build:glyph -- --check`、`npm run build` 和 `npm run test:stress`。
+2. 用 Chrome + Tampermonkey 验证旧库可离线使用、更新失败保留旧库、成功换库后再次导出按新库重算。按改动完成实页与导出验收。
+3. 推送与 `package.json` 对应的 `v<脚本版本>` 标签会触发[发布工作流](../.github/workflows/release.yml)。发布说明写明字库编号、下载链接和更新建议。核对脚本内的地址可下载对应字库，大小和 SHA-256 与发行信息一致。
 
 ## 人工交接走读
 

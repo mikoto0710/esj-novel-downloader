@@ -7,7 +7,7 @@ description: Develop, debug, review, test, document, or release ESJ Novel Downlo
 
 Check the requested scope, branch, and worktree. Preserve unrelated edits. Keep reviews, proposals, and release assessments read-only unless changes are also requested. Builds may regenerate ignored artifacts in `dist/`. Compare exact fetched commits when asked for current upstream source.
 
-Follow [Contributing](../../../CONTRIBUTING.md) for branches, commits, PRs, and publication. Keep script version changes, commits, pushes, tags, and releases within the user's authorization. Leave `dist/` untracked.
+Follow [Contributing](../../../CONTRIBUTING.md) for branches, commits, and PRs. The repository maintainer owns versioning and publication. Keep commits, pushes, tags, and releases within the user's authorization. Leave `dist/` untracked.
 
 ## Project tasks
 
@@ -16,10 +16,12 @@ Read [代码与注释](../../../CONTRIBUTING.md#代码与注释) before editing 
 - **Development and debugging.** Reuse existing code where it fits. Tie new abstractions, compatibility paths, and safeguards to a concrete need. Preserve cache write ownership, the distinction between saving and discarding on cancellation, and export isolation across tasks.
 - **Review.** For each defect, identify the trigger, impact, and supporting code or test. Separate optional simplifications from defects.
 - **Verification.** Select focused tests, stress tests, and browser or export checks from [Testing](../../../docs/testing.md). Run `npm run build` for script changes. For offline replay, select an allowed browser explicitly and use a temporary profile. Distinguish replay from live-site tests, simulated GM callbacks from native userscript-manager behavior, and file structure checks from reader rendering.
-- **Documentation.** Verify claims against the implementation. Check both READMEs for user-visible changes. For skill edits, follow [维护项目 Skill](../../../CONTRIBUTING.md#维护项目-skill).
-- **Glyph library.** Follow [构建发行字库](../../../resources/README.md#构建发行字库). For a script-only version bump, run `npm run build:glyph` to refresh the tag URL and verify the ZIP is unchanged. For an intentional payload change, use `npm run build:glyph -- --version x.y.z` with a new library version. Investigate unexpected digest changes before assigning a version. Use `npm run build:glyph -- --check` for verification without rewriting the pin. Check offline reuse and failed upgrades against an existing installation.
+- **Documentation.** Verify claims against the implementation. Check both READMEs for user-visible changes. When editing this skill, preserve its name and discovery settings. Validate its YAML front matter, relative links, and [Codex configuration](agents/openai.yaml). Exercise changed workflows.
+- **Glyph library.** Leave script and library versions and `src/storage/glyph-release.ts` unchanged in contributor PRs. Test the affected index, matcher, Worker, or installation behavior.
 
-## Release tasks
+## Maintainer release tasks
+
+Follow [发布验收](../../../docs/testing.md#发布验收) only when the maintainer requests release work. A candidate version alone does not authorize a release.
 
 1. Establish the exact candidate, clean worktree, package/lockfile version, and relevant remote state. Read `.github/workflows/release.yml`, `script-meta.js`, and `rollup.config.js` to verify tag policy and artifact provenance. A future tag need not exist during assessment.
 2. Rebuild the glyph ZIP against the candidate's pinned metadata with `npm run build:glyph -- --check`. Then run `npm run build` and `npm run test:stress`, plus applicable real-page, migration, and exported-file checks from the testing guide. Chrome + Tampermonkey is the active release combination. Record only verified combinations.

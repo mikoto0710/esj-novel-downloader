@@ -39,7 +39,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # dev 可先合入字库改动，发行版本由维护者统一确定
       - name: Verify glyph archive and download URL
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.base_ref == 'main'
         run: npm run build:glyph -- --check
 
       - name: Run type checks, tests, and build

@@ -38,6 +38,8 @@ unzip -p resources/glyph-index.zip profiles.json | python3 -m json.tool --sort-k
 
 ## 构建发行字库
 
+以下操作由仓库维护者在[准备发布](../docs/testing.md#发布验收)时执行。向 `dev` 贡献索引或 Worker 改动时，保留现有版本和[发行信息](../src/storage/glyph-release.ts)。
+
 脚本版本取自 `package.json`，决定发布标签。字库版本保存在[发行信息](../src/storage/glyph-release.ts)中，决定 ZIP 文件名、包内清单和还原缓存。每个脚本标签只附一个字库 ZIP，下载地址为 `releases/download/v<脚本版本>/esj-glyph-library-<字库版本>.zip`。
 
 | 操作         | 命令                                     | 结果                                                                |
@@ -48,4 +50,4 @@ unzip -p resources/glyph-index.zip profiles.json | python3 -m json.tool --sort-k
 
 从仓库根目录运行，使用最新补丁的 Node.js 22 和 `npm ci` 安装的依赖。工具先用原字库版本重建并比对摘要。遇到意外差异，先核对索引、Worker、构建配置、依赖和随包许可证。确认要发布新内容后再换号，保留生成的发行信息，勿提交 `dist/`。
 
-CI 和 Release 均执行校验。Release 使用校验步骤输出的 ZIP 路径上传文件。开发阶段脚本版本可能仍指向旧标签，新字库尚未上传时从 `dist/` 手动导入。发布后按脚本实际引用的地址下载并复核摘要。
+向 `main` 提交 PR、推送到 `main` 或手动运行 CI 时执行离线校验。Release 使用校验步骤输出的 ZIP 路径上传文件。开发阶段脚本版本可能仍指向旧标签，新字库尚未上传时从 `dist/` 手动导入。发布后按脚本实际引用的地址下载并复核摘要。
