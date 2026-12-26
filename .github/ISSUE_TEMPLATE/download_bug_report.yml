@@ -82,4 +82,4 @@ body:
       id: additional_information
       attributes:
           label: 补充信息
-          description: 可补充相关页面链接、控制台日志、截图、录屏、导出格式或阅读器信息。
+          description: 反馈文字还原问题时，如果诊断缺少字库版本，请补充「字体设置」中显示的已安装版本。阅读器显示异常时请注明阅读器、导出格式和字体选项。

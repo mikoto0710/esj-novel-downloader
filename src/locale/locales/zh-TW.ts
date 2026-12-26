@@ -426,7 +426,7 @@ export const ZH_TW_MESSAGES = Object.freeze({
     "diagnostics.action.delete": "刪除紀錄",
     "diagnostics.empty": "暫無紀錄",
     "diagnostics.privacy":
-        "診斷檔案包含作品名稱、作品連結及失敗章節資訊，但不包含小說內文、登入憑證、圖片或字型內容，請確認後再公開分享",
+        "診斷檔案含作品名稱、連結及失敗章節資訊，可能包含未找到相符字型的名稱及字重，不含小說內文、登入憑證、圖片或字型檔，請確認後再公開分享",
     "diagnostics.file": "檔案：{filename}",
     "diagnostics.section.active": "進行中",
     "diagnostics.section.unconfirmed": "結果待確認",
@@ -466,6 +466,13 @@ export const ZH_TW_MESSAGES = Object.freeze({
     "diagnostics.summary.exportSuccess": "- {format}：已成功產生並觸發瀏覽器下載",
     "diagnostics.summary.generateFailed": "- {format}：產生失敗，未觸發瀏覽器下載",
     "diagnostics.summary.downloadFailed": "- {format}：已成功產生，但無法觸發瀏覽器下載",
+    "diagnostics.summary.mixed": "還原文字並嵌入部分原字型",
+    "diagnostics.summary.ordinaryOnly": "僅匯出一般章節",
+    "diagnostics.summary.mapping":
+        "{mode}，字庫 v{version}，還原 {restored} 章，疑字 {doubts} 處，改用原字型 {fallback} 章，略過 {skipped} 章",
+    "diagnostics.summary.unmatchedFonts": "未找到相符的字型：{fonts}",
+    "diagnostics.summary.font": "{name}（字重 {weight}）",
+    "diagnostics.summary.unknown": "未知",
     "diagnostics.summary.presentation": "診斷檢視：{presentation}；原始結果：{result}",
     "diagnostics.summary.versionUnknown": "版本未知",
     "diagnostics.summary.browserVersionUnknown": "{browser}（版本未知）",

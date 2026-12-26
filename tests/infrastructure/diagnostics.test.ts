@@ -11,6 +11,7 @@ import {
     sanitizeDiagnosticUrl,
     type DiagnosticRepository,
     type DiagnosticSession,
+    type RecordDiagnosticExportInput,
     type StartDiagnosticSessionInput
 } from "../../src/diagnostics/manager";
 import { createDiagnosticExport } from "../../src/diagnostics/export";
@@ -440,6 +441,65 @@ describe("diagnostic session retention", () => {
         });
         expect(exported.json).not.toMatch(/legacy-/);
         expect(exported.filename).not.toContain("legacy-title");
+    });
+
+    it("keeps only bounded font identities and mapping counts in storage and exported JSON", async () => {
+        const repository = new MemoryDiagnosticRepository();
+        const manager = new DiagnosticManager(repository, () => 1_000);
+        await manager.start(createInput("fonts"));
+        const font = { name: "Fixture", weight: 400, blob: "private-bytes" };
+        const mapping = {
+            mode: "mixed" as const,
+            libraryVersion: "1.5.5",
+            restoredChapters: 1,
+            doubtCount: 1,
+            fallbackChapters: 15,
+            skippedChapters: 0,
+            entries: [{ context: "private-context" }],
+            unmatchedFonts: [
+                font,
+                font,
+                { ...font, weight: 700 },
+                { name: "data:font/woff2;base64,private-font", weight: 0 },
+                { name: "Font\nCookie: private-cookie", weight: 400 },
+                ...Array.from({ length: 10 }, (_, i) => ({ name: i + "字".repeat(150), weight: 500 }))
+            ]
+        };
+        const input: RecordDiagnosticExportInput = {
+            scope: "full",
+            format: "epub",
+            outcome: "success",
+            generated: true,
+            downloadTriggered: true,
+            failureStage: null,
+            mapping
+        };
+        await manager.recordExport("fonts", input);
+        const [session] = repository.sessions;
+        expect(JSON.stringify(session)).not.toMatch(/private-|entries|context|blob/);
+        const fonts = session.exports[0].mapping!.unmatchedFonts;
+        expect(fonts).toHaveLength(8);
+        expect(fonts.slice(0, 3)).toEqual([
+            { name: "Fixture", weight: 400 },
+            { name: "Fixture", weight: 700 },
+            { name: "[data URI 已移除]", weight: null }
+        ]);
+        expect(fonts.every(({ name }) => name && name.length <= 64 && !name.includes("\n"))).toBe(true);
+
+        // 导出存量记录也须重建字段，不能依赖当初写入时已经脱敏
+        const raw = { ...input, at: 0, chapter: "private-text" };
+        const exports = [null, raw, { ...raw, at: { context: "private-time" } }] as DiagnosticSession["exports"];
+        const { json } = createDiagnosticExport(
+            { ...session, exports },
+            {
+                bookTitle: "Fixture",
+                formatLog: () => ""
+            }
+        );
+        expect(JSON.parse(json).session.exports).toEqual(session.exports);
+        expect(json).not.toContain("private-");
+        repository.sessions[0] = { ...session, exports };
+        expect((await manager.list()).active[0].exports).toEqual(session.exports);
     });
 
     it("repairs legacy failed records that reached export-ready without failures", async () => {

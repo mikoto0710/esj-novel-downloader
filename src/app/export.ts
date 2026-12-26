@@ -8,7 +8,8 @@ import { getEpubTagPageSetting, getMappingExportMode, type MappingExportMode } f
 import { addDownloadHistory } from "../storage/history";
 import { recordBrowserDiagnosticExport, recordBrowserDiagnosticFailure } from "../diagnostics/runtime";
 import { triggerDownload } from "../browser/files";
-import { prepareTextRecovery } from "./text-recovery";
+import type { DiagnosticExportRecord } from "../diagnostics/manager";
+import { prepareTextRecovery, summarizeMappingExport } from "./text-recovery";
 import { prepareProofreadTxt } from "./proofread-txt";
 import { confirmRecoveredExport } from "../ui/dialogs/recovery-export";
 import { confirmMappingFontExport } from "../ui/dialogs/mapping-font";
@@ -62,38 +63,6 @@ export function getBookFontOptions(chapters: ExportSnapshot["chapters"]): BookFo
     return { ...summary, mode: summary.chapterCount ? getMappingExportMode() : "embed" };
 }
 
-function recordFailedExport(
-    data: CachedData,
-    format: ExportFormat,
-    stage: ExportFailureStage,
-    error: unknown,
-    view: ExportView
-): void {
-    const details = getExportErrorDetails(error);
-    const taskId = data.exportContext.taskId;
-    recordBrowserDiagnosticExport(
-        {
-            scope: "full",
-            format,
-            outcome: "failed",
-            generated: stage === "download",
-            downloadTriggered: false,
-            failureStage: stage
-        },
-        taskId
-    );
-    recordBrowserDiagnosticFailure(
-        {
-            scope: "export",
-            stage: `${format}-${stage}`,
-            code: error instanceof Error ? error.name || "export-failed" : "export-failed",
-            message: details
-        },
-        taskId
-    );
-    view.failed(format, stage, details);
-}
-
 /**
  * 从原快照导出，按用户确认的章节和格式记录下载
  */
@@ -105,7 +74,10 @@ export async function exportBook(
     owner: Element
 ): Promise<void> {
     let stage: ExportFailureStage = "generate";
+    const { taskId } = data.exportContext;
     let format = requested;
+    let outcome: DiagnosticExportRecord["outcome"] = "cancelled";
+    let mapping: DiagnosticExportRecord["mapping"];
     try {
         let chapters = data.chapters;
         let proof: ReturnType<typeof prepareProofreadTxt> | undefined;
@@ -114,9 +86,9 @@ export async function exportBook(
             const batch = await prepareTextRecovery(chapters, owner);
             const decision = batch && (await confirmRecoveredExport(requested, batch.entries, false, owner, fonts));
             if (!batch || !decision || !owner.isConnected) {
-                recordExportOutcome(data, requested, "cancelled");
                 return;
             }
+            mapping = summarizeMappingExport(decision.action, batch);
             if (decision.action === "embed") {
                 // 从校对稿改选完整 EPUB 已在回退窗口确认，使用全部原章
                 format = "epub";
@@ -126,12 +98,11 @@ export async function exportBook(
                 chapters = batch.entries.map((entry) => entry.chapter);
                 libraryVersion = batch.version;
             }
-        } else if (
-            fonts.chapterCount &&
-            !(await confirmMappingFontExport(format === "epub" ? "EPUB" : "HTML", fonts, owner))
-        ) {
-            recordExportOutcome(data, format, "cancelled");
-            return;
+        } else if (fonts.chapterCount) {
+            if (!(await confirmMappingFontExport(format === "epub" ? "EPUB" : "HTML", fonts, owner))) {
+                return;
+            }
+            mapping = summarizeMappingExport("embed");
         }
 
         let blob: Blob;
@@ -161,22 +132,37 @@ export async function exportBook(
             blob,
             createBookExportFilename(data.filenameBookName ?? data.metadata.title, format, data.exportFilename)
         );
-        recordExportOutcome(data, format, "success");
+        outcome = "success";
         void recordBookExport(data, format, proof?.selection);
     } catch (error) {
         console.error(error);
-        recordFailedExport(data, format, stage, error, view);
+        outcome = "failed";
+        const details = getExportErrorDetails(error);
+        recordBrowserDiagnosticFailure(
+            {
+                scope: "export",
+                stage: `${format}-${stage}`,
+                code: error instanceof Error ? error.name || "export-failed" : "export-failed",
+                message: details
+            },
+            taskId
+        );
+        view.failed(format, stage, details);
+    } finally {
+        // 无论用户取消、失败还是改选格式，导出记录都只写到原快照所属任务
+        recordBrowserDiagnosticExport(
+            {
+                scope: "full",
+                format,
+                outcome,
+                generated: stage === "download",
+                downloadTriggered: outcome === "success",
+                failureStage: outcome === "failed" ? stage : null,
+                ...(mapping && { mapping })
+            },
+            taskId
+        );
     }
-}
-
-// 成功和取消都记录到快照的原任务
-function recordExportOutcome(data: CachedData, format: ExportFormat, outcome: "success" | "cancelled"): void {
-    const taskId = data.exportContext.taskId;
-    const triggered = outcome === "success";
-    recordBrowserDiagnosticExport(
-        { scope: "full", format, outcome, generated: triggered, downloadTriggered: triggered, failureStage: null },
-        taskId
-    );
 }
 
 function recordBookExport(

@@ -1,4 +1,5 @@
 import {
+    normalizeDiagnosticExports,
     normalizeDiagnosticLogRecord,
     sanitizeDiagnosticField,
     sanitizeDiagnosticMessage,
@@ -40,6 +41,7 @@ export function createDiagnosticExport(
             {
                 session: {
                     ...session,
+                    exports: normalizeDiagnosticExports(session.exports),
                     // 展示日志写入输出副本，不能修改存储中的中性记录
                     logs: session.logs.map((entry) => {
                         const sanitized = normalizeDiagnosticLogRecord(entry);

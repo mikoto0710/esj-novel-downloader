@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { IDBFactory } from "fake-indexeddb";
+import type { GlyphMatcher } from "../../src/content/model";
 import { createDownloadHarness } from "../support/download-harness";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCachedData, createChapter, createDeferred, createDownloadTask } from "../support";
@@ -167,6 +168,102 @@ describe("full-book export recovery contracts", () => {
         await vi.waitFor(() => expect(mocks.triggerDownload).toHaveBeenCalledTimes(2));
         expect(mocks.buildEpub).toHaveBeenCalledTimes(2);
         expect(mocks.buildEpub).toHaveBeenLastCalledWith(state.cachedData?.chapters, state.cachedData?.metadata, true);
+    });
+
+    it("reports partial TXT, mixed rich text and complete EPUB against the same recovered selection", async () => {
+        const { normalizeChapterMappingFont } = await import("../../src/content/mapping-font");
+        const chapters = [createChapter(0)];
+        for (let index = 1; index <= 3; index++) {
+            const original = createChapter(index, { content: createMappedContent() });
+            chapters.push((await normalizeChapterMappingFont(original)).chapter);
+        }
+        const source = createCachedData({ chapters });
+        const match = vi
+            .fn<GlyphMatcher>()
+            .mockResolvedValueOnce({ 合: "还", 成: "原", 正: "正", 文: null })
+            .mockImplementationOnce(async (_font, _characters, onUnmatched) => {
+                onUnmatched?.({ name: "Fixture-Bold", weight: 700 });
+                return null;
+            })
+            .mockResolvedValueOnce({ 合: "还" });
+        vi.spyOn(await import("../../src/storage/glyph-library"), "openGlyphLibrary").mockResolvedValue({
+            version: "1.4.0",
+            match,
+            close: vi.fn()
+        });
+        const diagnostics = await import("../../src/diagnostics/runtime");
+        const { taskId, bookId, pageUrl } = source.exportContext;
+        diagnostics.startBrowserDiagnosticSession({
+            taskId,
+            bookId,
+            bookTitle: source.metadata.title,
+            pageUrl,
+            sourcePageType: "detail",
+            imageEnabled: false
+        });
+        diagnostics.finishBrowserDiagnosticSession(taskId, "success");
+        await prepareExportPopup(source);
+        document.querySelector<HTMLSelectElement>("#esj-export-font-mode")!.value = "restore";
+
+        async function confirm(text: string) {
+            await vi.waitFor(() => expect(recoveryButton(text)).toBeDefined());
+            recoveryButton(text)!.click();
+        }
+
+        click("#esj-txt");
+        await confirm("仅导出其余 2 章 TXT");
+        click('#esj-recovery-prompt input[type="checkbox"]');
+        await confirm("确认导出 2 章 TXT");
+        await vi.waitFor(() => expect(mocks.triggerDownload).toHaveBeenCalledOnce());
+        expect(await mocks.triggerDownload.mock.calls[0][0].text()).toContain("还原正□");
+        for (const format of ["html", "epub"]) {
+            click("#esj-" + format);
+            await confirm("继续生成 " + format.toUpperCase());
+            await vi.waitFor(() => expect(mocks.triggerDownload.mock.lastCall?.[1]).toBe("测试小说." + format));
+        }
+        expect(mocks.buildEpub.mock.calls[0][0][1].mappingFont).toBeUndefined();
+        expect(mocks.buildBookHtml.mock.calls[0][0][2].mappingFont).toBeDefined();
+        click("#esj-txt");
+        await confirm("导出完整 EPUB");
+        await vi.waitFor(() => expect(mocks.triggerDownload).toHaveBeenCalledTimes(4));
+        expect(mocks.buildEpub.mock.calls[1][0]).toBe(chapters);
+        expect(match).toHaveBeenCalledTimes(3);
+
+        const [session] = (await diagnostics.listBrowserDiagnosticSessions()).history;
+        const shared = {
+            libraryVersion: "1.4.0",
+            restoredChapters: 1,
+            doubtCount: 1,
+            unmatchedFonts: [{ name: "Fixture-Bold", weight: 700 }]
+        };
+        const mixed = { ...shared, mode: "mixed", fallbackChapters: 2, skippedChapters: 0 };
+        expect(session.exports.map(({ format, mapping }) => [format, mapping])).toEqual([
+            ["txt", { ...shared, mode: "restore", fallbackChapters: 0, skippedChapters: 2 }],
+            ["html", mixed],
+            ["epub", mixed],
+            [
+                "epub",
+                {
+                    ...shared,
+                    mode: "embed",
+                    restoredChapters: 0,
+                    doubtCount: 0,
+                    fallbackChapters: 3,
+                    skippedChapters: 0
+                }
+            ]
+        ]);
+        const { formatDiagnosticSummary } = await import("../../src/ui/messages/diagnostics");
+        const summary = formatDiagnosticSummary(session);
+        expect(summary).toContain("字库 v1.4.0，还原 1 章，疑字 1 处，回退 2 章，跳过 0 章");
+        expect(summary).toContain("未匹配字体：Fixture-Bold（字重 700）");
+        expect(summary + JSON.stringify(session.exports)).not.toMatch(/还原正□|合成正文|data:font|context|txtSegment/);
+        const partial = session.exports[0];
+        const ordinaryOnly = { ...partial, mapping: { ...partial.mapping!, restoredChapters: 0, doubtCount: 0 } };
+        expect(formatDiagnosticSummary({ ...session, exports: [ordinaryOnly] })).toContain("仅导出普通章节");
+        const { setInterfaceLocalePreference } = await import("../../src/storage/settings");
+        setInterfaceLocalePreference("zh-TW");
+        expect(formatDiagnosticSummary(session)).toContain("未找到相符的字型：Fixture-Bold（字重 700）");
     });
 
     it("uses the updated library's text when exporting the same EPUB again", async () => {

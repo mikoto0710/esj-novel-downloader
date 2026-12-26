@@ -422,7 +422,7 @@ export const ZH_CN_MESSAGES = Object.freeze({
     "diagnostics.action.delete": "删除记录",
     "diagnostics.empty": "暂无记录",
     "diagnostics.privacy":
-        "诊断文件包含作品名称、作品链接和失败章节信息，但不包含小说正文、登录凭据、图片或字体内容，请确认后再公开分享",
+        "诊断文件含作品名称、链接和失败章节信息，可能包含未匹配的字体名和字重，不含小说正文、登录凭据、图片或字体文件，请确认后再公开分享",
     "diagnostics.file": "文件：{filename}",
     "diagnostics.section.active": "进行中",
     "diagnostics.section.unconfirmed": "结果待确认",
@@ -462,6 +462,13 @@ export const ZH_CN_MESSAGES = Object.freeze({
     "diagnostics.summary.exportSuccess": "- {format}：生成成功，已触发浏览器下载",
     "diagnostics.summary.generateFailed": "- {format}：生成失败，未触发浏览器下载",
     "diagnostics.summary.downloadFailed": "- {format}：生成成功，浏览器下载触发失败",
+    "diagnostics.summary.mixed": "还原文字并嵌入部分原字体",
+    "diagnostics.summary.ordinaryOnly": "仅导出普通章节",
+    "diagnostics.summary.mapping":
+        "{mode}，字库 v{version}，还原 {restored} 章，疑字 {doubts} 处，回退 {fallback} 章，跳过 {skipped} 章",
+    "diagnostics.summary.unmatchedFonts": "未匹配字体：{fonts}",
+    "diagnostics.summary.font": "{name}（字重 {weight}）",
+    "diagnostics.summary.unknown": "未知",
     "diagnostics.summary.presentation": "诊断视图：{presentation}；原始结果：{result}",
     "diagnostics.summary.versionUnknown": "版本未知",
     "diagnostics.summary.browserVersionUnknown": "{browser}（版本未知）",

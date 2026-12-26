@@ -1,8 +1,10 @@
 import { formatSelectionSummary, isPartialSelectionSummary } from "./selection";
 import {
     normalizeDiagnosticLogRecord,
+    normalizeDiagnosticExports,
     sanitizeDiagnosticMessage,
     type DiagnosticLogRecord,
+    type DiagnosticMappingExport,
     type DiagnosticSession,
     type DiagnosticSessionPresentation
 } from "../../diagnostics/manager";
@@ -80,6 +82,32 @@ function formatDiagnosticFailureMessage(
     return key ? t(key) : failure.message;
 }
 
+function formatMappingSummary(mapping: DiagnosticMappingExport): string {
+    let mode = mapping.mode === "mixed" ? t("diagnostics.summary.mixed") : t(`mapping.mode.${mapping.mode}`);
+    if (mapping.skippedChapters && !mapping.restoredChapters) {
+        mode = t("diagnostics.summary.ordinaryOnly");
+    }
+    if (!mapping.libraryVersion) {
+        return mode;
+    }
+    const summary = t("diagnostics.summary.mapping", {
+        mode,
+        version: mapping.libraryVersion,
+        restored: mapping.restoredChapters,
+        doubts: mapping.doubtCount,
+        fallback: mapping.fallbackChapters,
+        skipped: mapping.skippedChapters
+    });
+    if (!mapping.unmatchedFonts.length) {
+        return summary;
+    }
+    const unknown = t("diagnostics.summary.unknown");
+    const fonts = mapping.unmatchedFonts
+        .map(({ name, weight }) => t("diagnostics.summary.font", { name: name ?? unknown, weight: weight ?? unknown }))
+        .join("、");
+    return summary + "\n  " + t("diagnostics.summary.unmatchedFonts", { fonts });
+}
+
 /**
  * 生成用户可见的诊断摘要，最多保留最近 10 条失败，并包含密码章节统计和导出结果
  */
@@ -105,17 +133,21 @@ export function formatDiagnosticSummary(
         return `- [${failure.code}] ${formatDiagnosticFailureMessage(failure, session.book.sourcePageType)}${imageCount}${chapter}`;
     });
     const logLines = session.logs.slice(-20).map((entry) => `- [${entry.level}] ${formatDiagnosticLog(entry)}`);
-    const exportLines = (session.exports || []).map((item) => {
+    const exportLines = normalizeDiagnosticExports(session.exports).map((item) => {
         const format = `${item.scope === "single" ? t("diagnostics.summary.singlePrefix") : ""}${item.format.toUpperCase()}`;
         if (item.outcome === "cancelled") {
             return t("diagnostics.summary.exportCancelled", { format });
         }
-        if (item.outcome === "success") {
-            return t("diagnostics.summary.exportSuccess", { format });
-        }
-        return item.failureStage === "generate"
-            ? t("diagnostics.summary.generateFailed", { format })
-            : t("diagnostics.summary.downloadFailed", { format });
+        const result =
+            item.outcome === "success"
+                ? t("diagnostics.summary.exportSuccess", { format })
+                : t(
+                      item.failureStage === "generate"
+                          ? "diagnostics.summary.generateFailed"
+                          : "diagnostics.summary.downloadFailed",
+                      { format }
+                  );
+        return item.mapping ? result + "\n  " + formatMappingSummary(item.mapping) : result;
     });
     const presentationLine =
         presentation === session.result

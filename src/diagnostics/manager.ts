@@ -1,3 +1,4 @@
+import type { GlyphFontIdentity } from "../content/model";
 import type {
     DownloadEvent,
     DownloadLogCode,
@@ -119,6 +120,19 @@ export interface RecordDiagnosticLogInput {
 }
 
 /**
+ * 按确认的导出范围汇总映射章，不含正文、疑字上下文或字体文件
+ */
+export interface DiagnosticMappingExport {
+    mode: "embed" | "restore" | "mixed";
+    libraryVersion: string | null;
+    restoredChapters: number;
+    doubtCount: number;
+    fallbackChapters: number;
+    skippedChapters: number;
+    unmatchedFonts: GlyphFontIdentity[];
+}
+
+/**
  * 记录生成和下载触发事实，不表示浏览器已经保存文件
  */
 export interface DiagnosticExportRecord {
@@ -129,6 +143,7 @@ export interface DiagnosticExportRecord {
     generated: boolean;
     downloadTriggered: boolean;
     failureStage: "generate" | "download" | null;
+    mapping?: DiagnosticMappingExport;
 }
 
 /**
@@ -333,6 +348,75 @@ function sanitizeDiagnosticFields<T extends Record<string, string | number | boo
     ) as T;
 }
 
+function normalizeMappingExport(mapping: DiagnosticMappingExport): DiagnosticMappingExport {
+    // 限制同一会话重复导出时的占用，字体按内部名称与字重成对去重
+    const unmatchedFonts: GlyphFontIdentity[] = [];
+    for (const font of Array.isArray(mapping.unmatchedFonts) ? mapping.unmatchedFonts : []) {
+        const name =
+            typeof font?.name === "string"
+                ? sanitizeDiagnosticMessage(font.name).replace(/\s+/g, " ").trim().slice(0, 64) || null
+                : null;
+        const value = font?.weight;
+        const weight =
+            typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 1000 ? value : null;
+        if (!unmatchedFonts.some((item) => item.name === name && item.weight === weight)) {
+            unmatchedFonts.push({ name, weight });
+            if (unmatchedFonts.length === 8) {
+                break;
+            }
+        }
+    }
+    const count = (value: number) => (Number.isSafeInteger(value) && value >= 0 ? value : 0);
+    return {
+        mode: mapping.mode,
+        libraryVersion:
+            typeof mapping.libraryVersion === "string" ? limitText(mapping.libraryVersion).slice(0, 32) : null,
+        restoredChapters: count(mapping.restoredChapters),
+        doubtCount: count(mapping.doubtCount),
+        fallbackChapters: count(mapping.fallbackChapters),
+        skippedChapters: count(mapping.skippedChapters),
+        unmatchedFonts
+    };
+}
+
+/**
+ * 按允许的字段重建近期导出记录，跳过损坏的单项，保留旧版没有字库信息的记录
+ */
+export function normalizeDiagnosticExports(entries: DiagnosticExportRecord[]): DiagnosticExportRecord[] {
+    const records: DiagnosticExportRecord[] = [];
+    if (!Array.isArray(entries)) {
+        return records;
+    }
+    for (const entry of entries.slice(-DIAGNOSTIC_EXPORT_LIMIT)) {
+        if (
+            !Number.isFinite(entry?.at) ||
+            !["single", "full"].includes(entry.scope) ||
+            !["txt", "html", "epub"].includes(entry.format) ||
+            !["success", "failed", "cancelled"].includes(entry.outcome) ||
+            typeof entry.generated !== "boolean" ||
+            typeof entry.downloadTriggered !== "boolean" ||
+            ![null, "generate", "download"].includes(entry.failureStage)
+        ) {
+            continue;
+        }
+        const { at, scope, format, outcome, generated, downloadTriggered, failureStage, mapping } = entry;
+        const record: DiagnosticExportRecord = {
+            at,
+            scope,
+            format,
+            outcome,
+            generated,
+            downloadTriggered,
+            failureStage
+        };
+        if (mapping && ["embed", "restore", "mixed"].includes(mapping.mode)) {
+            record.mapping = normalizeMappingExport(mapping);
+        }
+        records.push(record);
+    }
+    return records;
+}
+
 function trimSessionToLimit(session: DiagnosticSession): DiagnosticSession {
     const trimmed: DiagnosticSession = {
         ...session,
@@ -354,7 +438,7 @@ function trimSessionToLimit(session: DiagnosticSession): DiagnosticSession {
                   }
                 : {})
         })),
-        exports: (session.exports || []).slice(-DIAGNOSTIC_EXPORT_LIMIT),
+        exports: normalizeDiagnosticExports(session.exports),
         events: session.events.slice(-DIAGNOSTIC_EVENT_LIMIT).map((event) => ({
             ...event,
             ...(event.details ? { details: sanitizeDiagnosticFields(event.details) } : {})

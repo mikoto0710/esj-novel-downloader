@@ -1,10 +1,52 @@
 import type { Chapter } from "../content/model";
+import type { DiagnosticMappingExport } from "../diagnostics/manager";
 import { recoverChapter, type RecoveredChapter, type RecoveryBatch } from "../export/text-recovery";
 import { importGlyphLibrary, installGlyphLibrary, openGlyphLibrary } from "../storage/glyph-library";
+import type { RecoveryDecision } from "../ui/dialogs/recovery-export";
 import { askGlyphLibrary, showRecoveryProgress } from "../ui/dialogs/recovery-prompt";
 
 // 章节对象属于原始结果，同一字库版本可跨格式复用；原结果释放时一起回收
 const recovered = new WeakMap<Chapter, { version: string; entry: RecoveredChapter }>();
+
+/**
+ * 只统计确认后实际采用的映射章，改选完整文件时不计入已放弃的还原结果
+ */
+export function summarizeMappingExport(
+    action: RecoveryDecision["action"],
+    batch?: RecoveryBatch
+): DiagnosticMappingExport {
+    const summary: DiagnosticMappingExport = {
+        mode: action === "embed" ? "embed" : "restore",
+        libraryVersion: batch?.version ?? null,
+        restoredChapters: 0,
+        doubtCount: 0,
+        fallbackChapters: 0,
+        skippedChapters: 0,
+        unmatchedFonts: []
+    };
+    for (const entry of batch?.entries ?? []) {
+        if (entry.status === "ordinary") {
+            continue;
+        }
+        if (entry.reason === "font") {
+            summary.unmatchedFonts.push(entry.unmatchedFont ?? { name: null, weight: null });
+        }
+        if (action === "embed") {
+            summary.fallbackChapters++;
+        } else if (entry.status === "restored") {
+            summary.restoredChapters++;
+            summary.doubtCount += entry.doubts.length;
+        } else if (action === "partial") {
+            summary.skippedChapters++;
+        } else {
+            summary.fallbackChapters++;
+        }
+    }
+    if (summary.fallbackChapters) {
+        summary.mode = summary.restoredChapters ? "mixed" : "embed";
+    }
+    return summary;
+}
 
 async function obtainGlyphLibrary(owner?: Element) {
     const installed = await openGlyphLibrary();

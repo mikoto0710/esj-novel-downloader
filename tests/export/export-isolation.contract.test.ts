@@ -76,6 +76,7 @@ describe("full-book and single-chapter export isolation", () => {
         expect(state.cachedData?.metadata.title).toBe("测试小说");
         expect(clickMock).toHaveBeenCalledOnce();
         expect(openGlyphLibrary).not.toHaveBeenCalled();
+        expect(diagnostic.exports[0]).not.toHaveProperty("mapping");
         expect(diagnostic).toMatchObject({
             result: "success",
             book: { sourcePageType: "single" },
@@ -147,10 +148,23 @@ describe("full-book and single-chapter export isolation", () => {
                 await exporting;
             }
 
+            const { listBrowserDiagnosticSessions } = await import("../../src/diagnostics/runtime");
+            const [record] = (await listBrowserDiagnosticSessions()).history[0].exports;
             if (outcome === "cancelled") {
                 expect(createObjectUrlMock).not.toHaveBeenCalled();
+                expect(record.outcome).toBe("cancelled");
+                expect(record).not.toHaveProperty("mapping");
                 return;
             }
+            expect(record.mapping).toEqual({
+                mode: "restore",
+                libraryVersion: "fixture",
+                restoredChapters: 1,
+                doubtCount: outcome === "restored" ? 0 : 1,
+                fallbackChapters: 0,
+                skippedChapters: 0,
+                unmatchedFonts: []
+            });
             expect((clickMock.mock.contexts[0] as HTMLAnchorElement).download).toBe("单章测试.txt");
             const line = outcome === "restored" ? "春夏秋冬雪" : "春□秋冬雪";
             expect(await createObjectUrlMock.mock.calls[0][0].text()).toBe(
@@ -186,7 +200,20 @@ describe("full-book and single-chapter export isolation", () => {
         expect(addDownloadHistory).toHaveBeenCalledWith(expect.objectContaining({ format: "html" }));
         const { listBrowserDiagnosticSessions } = await import("../../src/diagnostics/runtime");
         expect((await listBrowserDiagnosticSessions()).history[0].exports).toMatchObject([
-            { format: "html", outcome: "success", downloadTriggered: true }
+            {
+                format: "html",
+                outcome: "success",
+                downloadTriggered: true,
+                mapping: {
+                    mode: "embed",
+                    libraryVersion: "fixture",
+                    restoredChapters: 0,
+                    doubtCount: 0,
+                    fallbackChapters: 1,
+                    skippedChapters: 0,
+                    unmatchedFonts: [{ name: null, weight: null }]
+                }
+            }
         ]);
     });
 
@@ -215,6 +242,33 @@ describe("full-book and single-chapter export isolation", () => {
         expect(open).not.toHaveBeenCalled();
         expect((clickMock.mock.contexts[0] as HTMLAnchorElement).download).toBe("单章测试.html");
         expect(getMappingExportMode()).toBe("restore");
+        const { listBrowserDiagnosticSessions } = await import("../../src/diagnostics/runtime");
+        expect((await listBrowserDiagnosticSessions()).history[0].exports[0].mapping).toMatchObject({
+            mode: "embed",
+            libraryVersion: null,
+            fallbackChapters: 0
+        });
+    });
+
+    it("reports only the restored single HTML output when the original font is removed", async () => {
+        document.querySelector(".forum-content")!.innerHTML = createMappedContent();
+        simulateInstalledGlyphLibrary({ 合: "还", 成: "原", 正: "正", 文: "文" });
+        const { setMappingExportMode } = await import("../../src/storage/settings");
+        setMappingExportMode("restore");
+        const { downloadCurrentPage } = await import("../../src/app/single-download");
+        const exporting = downloadCurrentPage("html");
+        await vi.waitFor(() => expect(document.querySelector("#esj-single-html-mode")).not.toBeNull());
+        document.querySelector<HTMLButtonElement>("#esj-mapping-export-continue")!.click();
+        await exporting;
+
+        const html = await createObjectUrlMock.mock.calls[0][0].text();
+        expect(html).toContain("还原正文");
+        expect(html).not.toContain("data:font/");
+        const { listBrowserDiagnosticSessions } = await import("../../src/diagnostics/runtime");
+        expect((await listBrowserDiagnosticSessions()).history[0].exports[0]).toMatchObject({
+            format: "html",
+            mapping: { mode: "restore", libraryVersion: "fixture", restoredChapters: 1, fallbackChapters: 0 }
+        });
     });
 
     it("records an inline image failure without failing a single-chapter export", async () => {

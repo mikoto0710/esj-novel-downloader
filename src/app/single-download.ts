@@ -1,4 +1,5 @@
-import { prepareTextRecovery } from "./text-recovery";
+import { prepareTextRecovery, summarizeMappingExport } from "./text-recovery";
+import type { DiagnosticMappingExport } from "../diagnostics/manager";
 import { triggerDownload } from "../browser/files";
 import { buildCurrentChapterHtml, embedChapterImages } from "../export/html";
 import { buildCurrentChapterTxt } from "../export/txt";
@@ -35,6 +36,7 @@ export async function downloadCurrentPage(requestedFormat: "txt" | "html" = "txt
     let generated = false;
     let downloadTriggered = false;
     let format = requestedFormat;
+    let mapping: DiagnosticMappingExport | undefined;
 
     startBrowserDiagnosticSession({
         taskId: diagnosticTaskId,
@@ -107,6 +109,7 @@ export async function downloadCurrentPage(requestedFormat: "txt" | "html" = "txt
                     diagnosticResult = "cancelled";
                     return;
                 }
+                mapping = summarizeMappingExport(decision.action, recovery);
                 if (decision.action === "embed") {
                     format = "html";
                 } else {
@@ -114,6 +117,8 @@ export async function downloadCurrentPage(requestedFormat: "txt" | "html" = "txt
                     chapter = entry.chapter;
                     contentText = entry.contentText ?? "";
                 }
+            } else {
+                mapping = summarizeMappingExport("embed");
             }
         }
 
@@ -231,7 +236,8 @@ export async function downloadCurrentPage(requestedFormat: "txt" | "html" = "txt
                 outcome: exportOutcome,
                 generated,
                 downloadTriggered,
-                failureStage: exportOutcome === "failed" ? (generated ? "download" : "generate") : null
+                failureStage: exportOutcome === "failed" ? (generated ? "download" : "generate") : null,
+                ...(mapping && { mapping })
             },
             diagnosticTaskId
         );
