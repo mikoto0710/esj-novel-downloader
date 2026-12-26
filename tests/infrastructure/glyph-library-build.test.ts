@@ -6,7 +6,8 @@ import { join, resolve } from "node:path";
 import JSZip from "jszip";
 import { expect, it } from "vitest";
 
-it("keeps the first glyph URL across script releases and increments only for new content", async () => {
+// 逐次启动 Node 和 Git 模拟多次发布，慢速环境下可能超过默认的 5 秒
+it("reuses the glyph URL until the library content changes", { timeout: 15_000 }, async () => {
     const cwd = mkdtempSync(join(tmpdir(), "esj-glyph-build-"));
     const pin = join(cwd, "src/storage/glyph-release.ts");
     const output = join(cwd, "action-output");
