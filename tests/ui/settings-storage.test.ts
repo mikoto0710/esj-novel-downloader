@@ -52,11 +52,15 @@ it("keeps the installed glyph library through download failure and picker cancel
             Array.from(dialog.querySelectorAll("button")).find((item) => item.textContent === text);
         const picker = () => dialog.querySelector<HTMLInputElement>('input[type="file"][accept=".zip"]')!;
 
-        await vi.waitFor(() => expect(button("下载本版字库")).toBeDefined());
-        button("下载本版字库")!.click();
+        await vi.waitFor(() => expect(button("下载字库")).toBeDefined());
+        button("下载字库")!.click();
         await vi.waitFor(() => expect(button("重试下载")).toBeDefined());
         expect(dialog.textContent).toContain("vprevious");
-        button("复制本版下载地址")!.click();
+        const failure = Array.from(dialog.querySelectorAll('[role="status"]')).find((status) =>
+            status.textContent.includes("字库下载失败")
+        );
+        expect(failure?.textContent).toContain(`v${version}`);
+        button("复制字库下载地址")!.click();
         const fallback = () => dialog.querySelector<HTMLInputElement>("input[readonly]:not([hidden])");
         await vi.waitFor(() => expect(fallback()?.value).toBe(url));
         expect(dialog.textContent).toContain("复制失败，请手动复制下方地址");
@@ -74,6 +78,7 @@ it("keeps the installed glyph library through download failure and picker cancel
         picker().dispatchEvent(new Event("change"));
         await vi.waitFor(() => expect(dialog.textContent).toContain(`已安装 v${version}`));
         expect(dialog.textContent).toContain("字库已导入");
+        expect(button("下载字库")).toBeUndefined();
         expect(button("从文件导入")).toBeDefined();
         expect(importFile).toHaveBeenCalledWith(file, expect.any(AbortSignal));
         expect(download).toHaveBeenCalledOnce();

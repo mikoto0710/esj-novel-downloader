@@ -12,7 +12,7 @@ async function obtainGlyphLibrary(owner?: Element) {
         return installed;
     }
 
-    // 下载失败后即使又选错文件，也保留复制本版地址的入口
+    // 下载失败后即使又选错文件，也保留复制字库下载地址的入口
     let failure: "download" | "import" | null = null;
     let downloadFailed = false;
     while (owner?.isConnected !== false) {

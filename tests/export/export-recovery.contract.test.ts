@@ -222,8 +222,9 @@ describe("full-book export recovery contracts", () => {
         recoveryButton("下载实验字库")!.click();
         await vi.waitFor(() => expect(recoveryButton("重试下载")).toBeDefined());
         const prompt = document.querySelector("#esj-recovery-prompt")!;
-        recoveryButton("复制本版下载地址")!.click();
-        await vi.waitFor(() => expect(prompt.textContent).toContain("本版下载地址已复制"));
+        expect(prompt.textContent).toContain(`v${version}`);
+        recoveryButton("复制字库下载地址")!.click();
+        await vi.waitFor(() => expect(prompt.textContent).toContain("字库下载地址已复制"));
         expect(prompt.textContent).not.toContain("字库下载失败");
         expect(mocks.copyText).toHaveBeenCalledWith(url);
 

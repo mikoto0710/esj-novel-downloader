@@ -55,7 +55,6 @@ jobs:
             exit 1
           fi
 
-          echo "version=${package_version}" >> "${GITHUB_OUTPUT}"
           echo "prerelease=${prerelease}" >> "${GITHUB_OUTPUT}"
           echo "Release ${GITHUB_REF_NAME} validated against ${required_branch}."
 
@@ -63,6 +62,7 @@ jobs:
         run: npm ci
 
       - name: Build glyph ZIP and verify pinned release metadata
+        id: glyph
         run: npm run build:glyph -- --check
 
       - name: Check and Build UserScript
@@ -76,7 +76,7 @@ jobs:
         with:
           files: |
             dist/esj-novel-downloader.user.js
-            dist/esj-glyph-library-${{ steps.release-meta.outputs.version }}.zip
+            ${{ steps.glyph.outputs.archive }}
           fail_on_unmatched_files: true
           generate_release_notes: true
           prerelease: ${{ steps.release-meta.outputs.prerelease }}

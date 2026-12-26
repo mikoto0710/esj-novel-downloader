@@ -40,7 +40,7 @@ docs: clarify contribution workflow
 
 - 普通改动不修改版本，不提交 `dist/`；版本、标签、推送与发布由维护者明确授权。
 - `alpha`、`beta`、`rc` 从 `dev` 发布，稳定版从 `main` 发布。标签必须与 `package.json` 版本一致，并位于对应分支。
-- 准备新版本时按[字库维护说明](resources/README.md#构建发行字库)更新发行信息。Release 先重建并校验字库 ZIP，再构建 userscript，将两者上传到同一标签。用 Chrome + Tampermonkey 检查脚本安装和字库下载。
+- 脚本和字库独立编号。按[字库维护说明](resources/README.md#构建发行字库)更新发行信息。只升级脚本时沿用字库版本和 ZIP 内容。Release 将 userscript 和校验过的字库 ZIP 上传到同一脚本标签。发布说明列出字库版本和更新内容，注明是否需要更新字库。用 Chrome + Tampermonkey 检查安装、下载和旧库复用。
 
 ## 维护项目 Skill
 

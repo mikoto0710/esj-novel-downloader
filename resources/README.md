@@ -22,6 +22,14 @@ unzip -p resources/glyph-index.zip profiles.json | python3 -m json.tool --sort-k
 
 ## 构建发行字库
 
-更新索引、字形解码器、随包依赖或许可证，以及准备新脚本版本时，运行 `npm run build:glyph`。命令按 `package.json` 版本生成 `dist/esj-glyph-library-<版本>.zip`，并更新[脚本引用的发行信息](../src/storage/glyph-release.ts)。将发行信息随相关改动提交，ZIP 由 Release 上传。
+脚本版本取自 `package.json`，决定发布标签。字库版本保存在[发行信息](../src/storage/glyph-release.ts)中，决定 ZIP 文件名、包内清单和还原缓存。每个脚本标签只附一个字库 ZIP，下载地址为 `releases/download/v<脚本版本>/esj-glyph-library-<字库版本>.zip`。
 
-Release 运行 `npm run build:glyph -- --check`，从标签源码重建 ZIP，并与已提交的版本、下载地址、字节数和 SHA-256 核对。每版脚本从自己的标签下载字库。已发布字库的内容更新随新版本分发。
+| 操作         | 命令                                     | 结果                                                                |
+| ------------ | ---------------------------------------- | ------------------------------------------------------------------- |
+| 只升级脚本   | `npm run build:glyph`                    | 更新发行信息中的标签地址，沿用字库版本、ZIP 字节和 SHA-256。        |
+| 更新字库内容 | `npm run build:glyph -- --version x.y.z` | 将 `x.y.z` 换成新的字库版本。内容变化必须换号，包体相同则不能换号。 |
+| 验证候选     | `npm run build:glyph -- --check`         | 重建并核对版本、字节数、SHA-256 及下载地址，不改写发行信息。        |
+
+从仓库根目录运行，使用最新补丁的 Node.js 22 和 `npm ci` 安装的依赖。工具先用原字库版本重建并比对摘要。遇到意外差异，先核对索引、Worker、构建配置、依赖和随包许可证。确认要发布新内容后再换号，保留生成的发行信息，勿提交 `dist/`。
+
+CI 和 Release 均执行校验。Release 使用校验步骤输出的 ZIP 路径上传文件。开发阶段脚本版本可能仍指向旧标签，新字库尚未上传时从 `dist/` 手动导入。发布后按脚本实际引用的地址下载并复核摘要。

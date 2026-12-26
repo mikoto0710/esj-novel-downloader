@@ -65,17 +65,16 @@ function createGlyphLibrarySection(signal: AbortSignal): HTMLElement {
 
         const buttons: HTMLElement[] = [];
         if (canDownload) {
-            const label = installed ? "settings.font.downloadVersion" : "settings.font.download";
             buttons.push(
                 button(
-                    downloadFailed ? "glyphLibrary.retryDownload" : label,
+                    downloadFailed ? "glyphLibrary.retryDownload" : "settings.font.download",
                     () => void changeLibrary("download"),
                     "esj-primary"
                 )
             );
         }
 
-        // 已安装本版字库时仍可重新选择 ZIP
+        // 已安装指定字库时仍可重新选择 ZIP
         const fileInput = createGlyphFileInput((file) => void changeLibrary(file));
         buttons.push(
             button("glyphLibrary.import", () => fileInput.click()),
@@ -139,7 +138,7 @@ function createGlyphLibrarySection(signal: AbortSignal): HTMLElement {
             console.error("字库操作失败", error);
             if (operation === "download") {
                 downloadFailed = true;
-                showActions("glyphLibrary.downloadFailed");
+                showActions("glyphLibrary.downloadFailed", { version: GLYPH_RELEASE.version });
             } else if (operation === "remove") {
                 showActions("settings.font.removeFailed");
             } else {

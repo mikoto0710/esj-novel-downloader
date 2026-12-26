@@ -134,7 +134,7 @@ describe("glyph library installation", () => {
         expect(await library.getInstalledGlyphLibrary()).toBeNull();
     });
 
-    it("imports the pinned archive without a network request and reuses it for online installation", async () => {
+    it("reuses an imported library offline when a new script tag only changes the download URL", async () => {
         const release = await buildRelease("1.5.4");
         const library = await useRelease(release);
         serveRelease(release.archive);
@@ -147,7 +147,14 @@ describe("glyph library installation", () => {
             bytes: release.metadata.bytes
         });
 
-        await library.installGlyphLibrary();
+        const updated = await useRelease({
+            ...release,
+            metadata: { ...release.metadata, url: "https://example.test/releases/v1.5.5/esj-glyph-library-1.5.4.zip" }
+        });
+        const offline = await updated.openGlyphLibrary();
+        expect(offline?.version).toBe(release.metadata.version);
+        offline?.close();
+        await updated.installGlyphLibrary();
         expect(GM_xmlhttpRequest).not.toHaveBeenCalled();
         expect(fetch).not.toHaveBeenCalled();
     });

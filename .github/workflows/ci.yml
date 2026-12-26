@@ -39,6 +39,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify glyph archive and download URL
+        run: npm run build:glyph -- --check
+
       - name: Run type checks, tests, and build
         run: npm run build
 

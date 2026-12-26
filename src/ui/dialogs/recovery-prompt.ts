@@ -56,7 +56,7 @@ export function askGlyphLibrary(
             const { version, bytes } = GLYPH_RELEASE;
             let message: string;
             if (failure === "download") {
-                message = t("glyphLibrary.downloadFailed");
+                message = t("glyphLibrary.downloadFailed", { version });
             } else if (failure === "import") {
                 message = t("glyphLibrary.importFailed", { version });
             } else {
