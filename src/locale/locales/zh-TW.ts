@@ -260,6 +260,8 @@ export const ZH_TW_MESSAGES = Object.freeze({
     "mapping.export.title": "⚠️ 確認產生 {format}",
     "mapping.export.message":
         "{format} 將嵌入 {count} 章的原字型，共 {bytes}，這些章節保留網頁字形，複製、搜尋和朗讀可能有誤",
+    "mapping.export.epubReaderHint": "若閱讀器顯示亂碼，可改用『還原為文字（實驗）』",
+    "mapping.export.epubFallbackHint": "以下章節無法還原，如顯示亂碼，請使用支援內嵌字型的閱讀器開啟",
     "mapping.export.back": "回到上一步",
     "mapping.export.continue": "繼續產生 {format}",
     "mapping.mode.embed": "嵌入原字型",

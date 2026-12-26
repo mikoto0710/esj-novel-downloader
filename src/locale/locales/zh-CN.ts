@@ -256,6 +256,8 @@ export const ZH_CN_MESSAGES = Object.freeze({
     "mapping.export.title": "⚠️ 确认生成 {format}",
     "mapping.export.message":
         "{format} 将嵌入 {count} 章的原字体，共 {bytes}，这些章节保留网页字形，复制、搜索和朗读可能有误",
+    "mapping.export.epubReaderHint": "若阅读器显示乱码，可改用『还原为文字（实验）』",
+    "mapping.export.epubFallbackHint": "以下章节无法还原，如显示乱码，请用支持内嵌字体的阅读器打开",
     "mapping.export.back": "返回",
     "mapping.export.continue": "继续生成 {format}",
     "mapping.mode.embed": "嵌入原字体",

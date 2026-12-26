@@ -92,10 +92,14 @@ export function confirmMappingFontExport(
     owner?: Element
 ): Promise<boolean> {
     return showDecisionDialog({ dismissed: false, owner, focus: "#esj-mapping-export-continue" }, (finish) => {
+        const body = [el("div", {}, [formatMappingFontEmbedNotice(format, summary)])];
+        if (format === "EPUB" && summary.chapterCount > 0) {
+            body.push(el("div", {}, [t("mapping.export.epubReaderHint")]));
+        }
         return createConfirmationPopup(finish, {
             id: "esj-mapping-export-confirm",
             title: t("mapping.export.title", { format }),
-            body: [formatMappingFontEmbedNotice(format, summary)],
+            body,
             cancel: { text: t("mapping.export.back") },
             confirm: { id: "esj-mapping-export-continue", text: t("mapping.export.continue", { format }) }
         });

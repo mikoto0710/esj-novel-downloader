@@ -57,6 +57,9 @@ export async function confirmRecoveredExport(
             chapterList(skipped, true),
             el("div", {}, [formatMappingFontEmbedNotice(fallback, originalMapping ?? embedded)])
         ];
+        if (fallback === "EPUB") {
+            body.push(el("div", {}, [t("mapping.export.epubReaderHint")]));
+        }
         const choices = [];
         if (!single && kept) {
             choices.push({ text: t("recovery.partial", { count: kept }), value: "partial" });
@@ -91,10 +94,11 @@ export async function confirmRecoveredExport(
         return null;
     }
     if (skipped.length) {
-        notes.unshift(
-            el("div", {}, [formatMappingFontEmbedNotice(format.toUpperCase(), embedded)]),
-            chapterList(skipped, true)
-        );
+        const notice = [el("div", {}, [formatMappingFontEmbedNotice(format.toUpperCase(), embedded)])];
+        if (format === "epub") {
+            notice.push(el("div", {}, [t("mapping.export.epubFallbackHint")]));
+        }
+        notes.unshift(...notice, chapterList(skipped, true));
     }
     if (notes.length) {
         const title =
