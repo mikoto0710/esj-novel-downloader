@@ -34,7 +34,9 @@
 - 数字字体名的章节从正文样式表提取 WOFF2。绑定 `EncryptedFont` 的非空正文从页头或占位图属性提取 WOFF、TrueType。没有防翻译标记时，须有同名内嵌字体声明才能识别，空区段沿用普通解析。
 - [实验性文字还原](../src/app/text-recovery.ts)在导出时读取本次选中的映射章。按章字体解读码点，用内部名称、字重、字体单位与轮廓命中选择参考字。只转换实际继承该字体的正文，保留其他字体、段落和插图。原章和缓存仍保存原始文本及整份字体。各格式可复用同一字库版本的还原结果。
 - 疑字按映射区内的非空白字位计数。整段未命中，或至少两处疑字且占比超过 10% 时，富文本保留原章字体。其余疑字以 □ 标示，TXT 由用户一次确认。
-- [字库管理](../src/storage/glyph-library.ts)将已安装版本与脚本指定的[发行版本](../src/storage/glyph-release.ts)比较。用户可在线下载或从文件导入该版本的 ZIP。两种方式共用大小、SHA-256 和清单校验，写入成功才替换当前镜像的旧库。导出时使用本地已验证的字库，隔离 Worker 按需解码字体。[源索引与解码器](../resources/README.md)单独打包。
+- [字体设置](../src/ui/dialogs/font-settings.ts)按字库版本显示安装选项。脚本升级时，已验证的旧库继续可用。不同脚本标签可以提供[同一字库](../resources/README.md#构建发行字库)，下载地址变化不会触发更新。
+- [字库管理](../src/storage/glyph-library.ts)对下载和导入共用[发行信息](../src/storage/glyph-release.ts)，校验字节数、SHA-256 和清单。GM 按摘要记录可信版本，各镜像的 IndexedDB 只在事务成功时替换 ZIP。导出固定打开时的版本，首次匹配前重验摘要，再启动隔离 Worker。切换字库后，再次导出按新版本重算文字和 EPUB。
+- [下载进度](../src/ui/dialogs/glyph-library-actions.ts)由设置和首次还原共用。GM 回报已接收量和可信的总量，响应完成后进入校验，只有保存成功才能显示新版本。
 - [校对稿](../src/app/proofread-txt.ts)按原目录顺序写入，无法还原的章只有在用户核对跳过清单后才从 TXT 排除。选择完整 EPUB 时使用全部原章。直接选择还原版 HTML 或 EPUB 时只为无法还原的章嵌入原字体。
 - 缺章占位只进入本次选中的导出快照。原始书名用于元数据及历史，自定义名只影响[下载文件名](../src/export/filename.ts)。[EPUB](../src/export/epub.ts)按生成设置复用，旧任务的生成结果仍归原任务。
 
@@ -44,5 +46,6 @@
 - [下载设置](../src/storage/settings.ts)持久化偏好。插图开关在预览前固定，并发数和批量下载兼容模式在任务装配时读取，EPUB 设置在生成时读取。[界面语言](../src/ui/locale.ts)依次使用手动偏好、站点提示和浏览器语言。新增文案同时维护[简体](../src/locale/locales/zh-CN.ts)和[繁体](../src/locale/locales/zh-TW.ts)。
 - 批量下载兼容模式默认关闭。[章节请求](../src/site/chapter.ts)默认使用脚本管理器的 GM 请求，开启后用浏览器的同源 `fetch` 读取章节页面。密码授权和图片分别沿用各自的请求方式。
 - [历史](../src/storage/history.ts)和[诊断](../src/diagnostics/manager.ts)兼容旧选择摘要。诊断按站点来源和任务写入 IndexedDB，读取、复制及导出时也处理旧日志中的认证信息。诊断故障不阻断下载，已删除的会话不会写入后续任务。[诊断存储](../src/storage/diagnostics.ts) · [诊断导出](../src/diagnostics/export.ts)
+- [还原诊断](../src/app/text-recovery.ts)按用户确认的方式统计映射章。取消和普通章不增加 `exports[].mapping`，旧记录无需迁移。字库版本取自本次还原快照，改选完整 EPUB 时保留该版本用于诊断，缓存仍按嵌入原字体处理。未匹配字体按内部名称和字重去重，最多保留 8 组。
 
 下载内核通过[能力接口](../src/download/contracts.ts)访问应用提供的站点、存储与交互能力。内核和快照的依赖边界由 ESLint 检查。测试选择和实页验收见[测试指南](testing.md)。
