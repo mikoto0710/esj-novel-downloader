@@ -23,12 +23,13 @@ const profile: GlyphProfile = {
 
 describe("chapter glyph matching", () => {
     it("uses exact and nearby outlines while retaining fallback and uncertain characters", async () => {
-        const result = await matchGlyphs(chapterFont(), "8xabE%𝄞", [profile]);
+        const result = await matchGlyphs(chapterFont(), "8xabcE%𝄞", [profile]);
         expect(result).toEqual({
             "8": "８",
             x: "…",
             a: "（",
             b: null,
+            c: null,
             E: null,
             "%": null,
             "𝄞": "𝄞"
@@ -65,8 +66,10 @@ function chapterFont(): Uint8Array {
         ["%", 900, 20],
         ["8", 200, 250],
         ["E", 100, 150],
-        ["a", 306, 40],
+        // a 与唯一候选相差 3，b 与两个候选都相差 3，c 与最近候选相差 4
+        ["a", 304, 40],
         ["b", 310, 40],
+        ["c", 303, 40],
         ["x", 500, 100]
     ] as const;
     const glyphs = triangles.map(([, width, height]) =>
